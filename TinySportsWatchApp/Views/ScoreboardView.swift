@@ -5,6 +5,17 @@ struct ScoreboardView: View {
     @ObservedObject var favoritesStore: FavoritesStore
 
     var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                controlsCard
+                content
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private var controlsCard: some View {
         VStack(spacing: 10) {
             leagueSelector
             filterSelector
@@ -21,12 +32,9 @@ struct ScoreboardView: View {
                 }
             }
             .buttonStyle(.bordered)
-
-            content
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 8)
-        .navigationTitle("TinySports")
-        .navigationBarTitleDisplayMode(.inline)
+        .frame(maxWidth: .infinity)
     }
 
     private var leagueSelector: some View {
@@ -74,30 +82,28 @@ struct ScoreboardView: View {
         let games = scoresStore.displayedGames(for: favorites)
 
         if scoresStore.isLoading, games.isEmpty {
-            Spacer()
-            ProgressView("Loading scores")
-            Spacer()
+            stateCard {
+                ProgressView("Loading scores")
+            }
         } else if let errorMessage = scoresStore.errorMessage, games.isEmpty {
-            Spacer()
             ErrorStateCard(message: errorMessage) {
                 Task {
                     await scoresStore.refreshCurrentLeague()
                 }
             }
-            Spacer()
         } else if games.isEmpty {
-            Spacer()
-            Text(emptyMessage)
-                .multilineTextAlignment(.center)
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            Spacer()
-        } else {
-            List(games) { game in
-                GameRowView(game: game, highlighted: isFavorite(game, favorites: favorites))
-                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+            stateCard {
+                Text(emptyMessage)
+                    .multilineTextAlignment(.center)
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
             }
-            .listStyle(.carousel)
+        } else {
+            LazyVStack(spacing: 8) {
+                ForEach(games) { game in
+                GameRowView(game: game, highlighted: isFavorite(game, favorites: favorites))
+                }
+            }
         }
     }
 
@@ -112,6 +118,16 @@ struct ScoreboardView: View {
 
     private func isFavorite(_ game: GameSummary, favorites: Set<String>) -> Bool {
         favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
+    }
+
+    private func stateCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack {
+            content()
+        }
+        .frame(maxWidth: .infinity, minHeight: 100)
+        .padding(12)
+        .background(Color.gray.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -188,6 +204,8 @@ private struct GameRowView: View {
                 Text(game.statusText)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
 
                 Spacer()
 
@@ -228,7 +246,7 @@ private struct GameRowView: View {
     }
 
     private func scoreLine(_ score: Int) -> some View {
-        Text("\(score)")
+            Text("\(score)")
             .font(.title3.monospacedDigit().weight(.bold))
     }
 }

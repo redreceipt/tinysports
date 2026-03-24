@@ -5,8 +5,8 @@ struct FavoritesView: View {
     @ObservedObject var favoritesStore: FavoritesStore
 
     var body: some View {
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     ForEach(League.allCases) { league in
                         Button {
@@ -23,9 +23,12 @@ struct FavoritesView: View {
                         .buttonStyle(.plain)
                     }
                 }
-            }
+                .padding(.bottom, 4)
 
-            Section("Teams") {
+                Text("Favorite Teams")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
                 ForEach(TeamCatalog.teams(for: scoresStore.selectedLeague)) { team in
                     Button {
                         favoritesStore.toggle(teamID: team.id, in: scoresStore.selectedLeague)
@@ -46,9 +49,13 @@ struct FavoritesView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .padding(10)
+                    .background(Color.gray.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
         }
-        .navigationTitle("Favorites")
     }
 }

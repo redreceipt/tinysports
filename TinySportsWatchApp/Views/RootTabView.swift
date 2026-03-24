@@ -6,16 +6,12 @@ struct RootTabView: View {
 
     var body: some View {
         TabView {
-            NavigationStack {
-                ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
-            }
+            ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
             .tabItem {
                 Label("Scores", systemImage: "sportscourt")
             }
 
-            NavigationStack {
-                FavoritesView(scoresStore: scoresStore, favoritesStore: favoritesStore)
-            }
+            FavoritesView(scoresStore: scoresStore, favoritesStore: favoritesStore)
             .tabItem {
                 Label("Favorites", systemImage: "star.fill")
             }
