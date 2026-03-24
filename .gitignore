@@ -1,0 +1,11 @@
+.DS_Store
+.build
+.swiftpm
+.vercel
+build
+DerivedData
+node_modules
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint

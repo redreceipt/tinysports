@@ -1,0 +1,8 @@
+{
+  "name": "tinysports",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test api/tests/*.test.js"
+  }
+}

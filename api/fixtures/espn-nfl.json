@@ -1,0 +1,74 @@
+{
+  "events": [
+    {
+      "id": "401547001",
+      "date": "2026-09-07T17:00:00Z",
+      "status": {
+        "type": {
+          "state": "in",
+          "completed": false,
+          "shortDetail": "Q3 08:21"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {
+                "displayName": "New England Patriots",
+                "shortDisplayName": "Patriots",
+                "abbreviation": "NE"
+              },
+              "score": "14"
+            },
+            {
+              "homeAway": "away",
+              "team": {
+                "displayName": "Buffalo Bills",
+                "shortDisplayName": "Bills",
+                "abbreviation": "BUF"
+              },
+              "score": "17"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401547002",
+      "date": "2026-09-07T20:25:00Z",
+      "status": {
+        "type": {
+          "state": "pre",
+          "completed": false,
+          "shortDetail": "Sun 8:25 PM"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {
+                "displayName": "Dallas Cowboys",
+                "shortDisplayName": "Cowboys",
+                "abbreviation": "DAL"
+              },
+              "score": "0"
+            },
+            {
+              "homeAway": "away",
+              "team": {
+                "displayName": "Philadelphia Eagles",
+                "shortDisplayName": "Eagles",
+                "abbreviation": "PHI"
+              },
+              "score": "0"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

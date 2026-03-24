@@ -1,0 +1,6 @@
+#include "Base.xcconfig"
+
+SCORES_API_SCHEME = http
+SCORES_API_HOST = 127.0.0.1
+SCORES_API_PORT = 3000
+SCORES_API_PATH = /api/
