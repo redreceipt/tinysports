@@ -50,8 +50,6 @@ struct ScoreboardView: View {
                 Image(systemName: "slider.horizontal.3")
                     .font(.footnote.weight(.bold))
                     .frame(width: 30, height: 30)
-                    .background(Color.gray.opacity(0.18))
-                    .clipShape(Circle())
             }
         }
     }
