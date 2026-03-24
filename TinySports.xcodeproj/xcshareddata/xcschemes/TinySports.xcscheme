@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
    LastUpgradeVersion = "1430"
-   version = "1.7">
+   version = "1.3">
    <BuildAction
       parallelizeBuildables = "YES"
-      buildImplicitDependencies = "YES"
-      runPostActionsOnFailure = "NO">
+      buildImplicitDependencies = "YES">
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"
@@ -15,9 +14,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "77A0DB5A5570FAFC01BB84A6"
-               BuildableName = "TinySportsWatchApp.app"
-               BlueprintName = "TinySportsWatchApp"
+               BlueprintIdentifier = "B396F8D895278D60AFBEFEF9"
+               BuildableName = "TinySports.app"
+               BlueprintName = "TinySports"
                ReferencedContainer = "container:TinySports.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -27,14 +26,13 @@
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      onlyGenerateCoverageForSpecifiedTargets = "NO">
+      shouldUseLaunchSchemeArgsEnv = "YES">
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "77A0DB5A5570FAFC01BB84A6"
-            BuildableName = "TinySportsWatchApp.app"
-            BlueprintName = "TinySportsWatchApp"
+            BlueprintIdentifier = "B396F8D895278D60AFBEFEF9"
+            BuildableName = "TinySports.app"
+            BlueprintName = "TinySports"
             ReferencedContainer = "container:TinySports.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
@@ -44,15 +42,13 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "8560AB1C5DA6913567C20947"
-               BuildableName = "TinySportsWatchAppTests.xctest"
-               BlueprintName = "TinySportsWatchAppTests"
+               BlueprintIdentifier = "6A163CF2B3350166D025A4FC"
+               BuildableName = "TinySportsTests.xctest"
+               BlueprintName = "TinySportsTests"
                ReferencedContainer = "container:TinySports.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
-      <CommandLineArguments>
-      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -68,9 +64,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "77A0DB5A5570FAFC01BB84A6"
-            BuildableName = "TinySportsWatchApp.app"
-            BlueprintName = "TinySportsWatchApp"
+            BlueprintIdentifier = "B396F8D895278D60AFBEFEF9"
+            BuildableName = "TinySports.app"
+            BlueprintName = "TinySports"
             ReferencedContainer = "container:TinySports.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -85,9 +81,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "77A0DB5A5570FAFC01BB84A6"
-            BuildableName = "TinySportsWatchApp.app"
-            BlueprintName = "TinySportsWatchApp"
+            BlueprintIdentifier = "B396F8D895278D60AFBEFEF9"
+            BuildableName = "TinySports.app"
+            BlueprintName = "TinySports"
             ReferencedContainer = "container:TinySports.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

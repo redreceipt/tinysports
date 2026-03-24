@@ -12,7 +12,7 @@ settings:
     MARKETING_VERSION: 0.1.0
     SWIFT_VERSION: 5.0
 targets:
-  TinySportsWatchApp:
+  TinySports:
     type: application
     platform: watchOS
     deploymentTarget: "10.0"
@@ -42,7 +42,7 @@ targets:
         INFOPLIST_FILE: TinySportsWatchApp/Info.plist
     sources:
       - path: TinySportsWatchApp
-  TinySportsWatchAppTests:
+  TinySportsTests:
     type: bundle.unit-test
     platform: watchOS
     deploymentTarget: "10.0"
@@ -62,14 +62,14 @@ targets:
     sources:
       - path: TinySportsWatchAppTests
     dependencies:
-      - target: TinySportsWatchApp
+      - target: TinySports
 schemes:
   TinySports:
     build:
       targets:
-        TinySportsWatchApp: all
+        TinySports: all
     test:
       config: Debug
       gatherCoverageData: false
       targets:
-        - name: TinySportsWatchAppTests
+        - name: TinySportsTests
