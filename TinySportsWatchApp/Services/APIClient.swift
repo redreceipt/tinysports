@@ -5,11 +5,21 @@ protocol ScoresFetching {
 }
 
 enum ScoresServiceError: LocalizedError {
+    case connectivity(URLError)
     case invalidResponse
     case requestFailed(Int)
 
     var errorDescription: String? {
         switch self {
+        case .connectivity(let error):
+            switch error.code {
+            case .notConnectedToInternet, .networkConnectionLost, .timedOut:
+                return "No connection right now."
+            case .cannotConnectToHost, .cannotFindHost:
+                return "Can't reach the scores server."
+            default:
+                return "Scores are offline right now."
+            }
         case .invalidResponse:
             return "The scores service sent an invalid response."
         case .requestFailed:
@@ -29,7 +39,13 @@ struct RemoteScoresService: ScoresFetching {
             throw ScoresServiceError.invalidResponse
         }
 
-        let (data, response) = try await session.data(from: url)
+        let (data, response): (Data, URLResponse)
+
+        do {
+            (data, response) = try await session.data(from: url)
+        } catch let error as URLError {
+            throw ScoresServiceError.connectivity(error)
+        }
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ScoresServiceError.invalidResponse

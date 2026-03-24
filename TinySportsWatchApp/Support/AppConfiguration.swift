@@ -34,4 +34,22 @@ enum AppConfiguration {
         components.path = rawPath.hasPrefix("/") ? rawPath : "/\(rawPath)"
         return components.url
     }
+
+    static var usesLocalScoresServer: Bool {
+        guard let host = apiBaseURL.host?.lowercased() else {
+            return false
+        }
+
+        return host == "127.0.0.1" || host == "localhost"
+    }
+
+    static var apiDisplayName: String {
+        guard var components = URLComponents(url: apiBaseURL, resolvingAgainstBaseURL: false) else {
+            return apiBaseURL.absoluteString
+        }
+
+        components.query = nil
+        components.fragment = nil
+        return components.string ?? apiBaseURL.absoluteString
+    }
 }

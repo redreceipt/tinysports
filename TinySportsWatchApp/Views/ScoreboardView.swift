@@ -78,17 +78,10 @@ struct ScoreboardView: View {
             Spacer()
         } else if let errorMessage = scoresStore.errorMessage, games.isEmpty {
             Spacer()
-            VStack(spacing: 8) {
-                Text(errorMessage)
-                    .multilineTextAlignment(.center)
-                    .font(.headline)
-
-                Button("Try Again") {
-                    Task {
-                        await scoresStore.refreshCurrentLeague()
-                    }
+            ErrorStateCard(message: errorMessage) {
+                Task {
+                    await scoresStore.refreshCurrentLeague()
                 }
-                .buttonStyle(.borderedProminent)
             }
             Spacer()
         } else if games.isEmpty {
@@ -118,6 +111,67 @@ struct ScoreboardView: View {
 
     private func isFavorite(_ game: GameSummary, favorites: Set<String>) -> Bool {
         favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
+    }
+}
+
+private struct ErrorStateCard: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.orange.opacity(0.9), Color.red.opacity(0.85)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 44, height: 44)
+
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+            }
+
+            Text("Scores Unavailable")
+                .font(.headline.weight(.bold))
+                .multilineTextAlignment(.center)
+
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            if AppConfiguration.usesLocalScoresServer {
+                Text("Debug is using \(AppConfiguration.apiDisplayName)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button("Try Again", action: retry)
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.orange.opacity(0.14), Color.red.opacity(0.12)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.orange.opacity(0.24), lineWidth: 1)
+        )
     }
 }
 
