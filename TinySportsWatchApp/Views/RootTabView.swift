@@ -5,16 +5,22 @@ struct RootTabView: View {
     @ObservedObject var favoritesStore: FavoritesStore
 
     var body: some View {
-        TabView {
-            ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
-            .tabItem {
-                Label("Scores", systemImage: "sportscourt")
-            }
+        NavigationStack {
+            List {
+                NavigationLink {
+                    ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
+                } label: {
+                    Label("Scores", systemImage: "sportscourt.fill")
+                }
 
-            FavoritesView(scoresStore: scoresStore, favoritesStore: favoritesStore)
-            .tabItem {
-                Label("Favorites", systemImage: "star.fill")
+                NavigationLink {
+                    FavoritesView(favoritesStore: favoritesStore)
+                } label: {
+                    Label("Favorites", systemImage: "star.fill")
+                }
             }
+            .navigationTitle("Home")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

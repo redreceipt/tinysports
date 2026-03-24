@@ -1,61 +1,37 @@
 import SwiftUI
 
 struct FavoritesView: View {
-    @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    ForEach(League.allCases) { league in
-                        Button {
-                            scoresStore.selectedLeague = league
-                        } label: {
-                            Text(league.title)
-                                .font(.footnote.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(scoresStore.selectedLeague == league ? Color.accentColor : Color.gray.opacity(0.2))
-                                .foregroundStyle(scoresStore.selectedLeague == league ? Color.white : Color.primary)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.bottom, 4)
+        List {
+            teamSection(for: .nfl)
+            teamSection(for: .nba)
+        }
+        .navigationTitle("Favorites")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 
-                Text("Favorite Teams")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+    private func teamSection(for league: League) -> some View {
+        Section(league.title) {
+            ForEach(TeamCatalog.teams(for: league)) { team in
+                Button {
+                    favoritesStore.toggle(teamID: team.id, in: league)
+                } label: {
+                    HStack {
+                        Text(team.name)
+                            .lineLimit(1)
 
-                ForEach(TeamCatalog.teams(for: scoresStore.selectedLeague)) { team in
-                    Button {
-                        favoritesStore.toggle(teamID: team.id, in: scoresStore.selectedLeague)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(team.id)
-                                    .font(.headline)
-                                Text(team.name)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
+                        Spacer()
 
-                            Spacer()
-
-                            Image(systemName: favoritesStore.isFavorite(teamID: team.id, in: scoresStore.selectedLeague) ? "star.fill" : "star")
+                        if favoritesStore.isFavorite(teamID: team.id, in: league) {
+                            Image(systemName: "star.fill")
                                 .foregroundStyle(.yellow)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .padding(10)
-                    .background(Color.gray.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
+                .foregroundStyle(.primary)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
         }
     }
 }
