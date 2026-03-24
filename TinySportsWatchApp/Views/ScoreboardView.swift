@@ -66,14 +66,8 @@ struct ScoreboardView: View {
                 ContentUnavailableView("No Games", systemImage: "sportscourt", description: Text(emptyMessage))
             }
         } else {
-            if let updatedAt = scoresStore.lastUpdated(for: scoresStore.selectedLeague) {
-                Section("Updated \(updatedAt)") {
-                    rows(games: games, favorites: favorites)
-                }
-            } else {
-                Section {
-                    rows(games: games, favorites: favorites)
-                }
+            Section {
+                rows(games: games, favorites: favorites)
             }
         }
     }
