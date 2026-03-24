@@ -26,6 +26,7 @@ struct ScoreboardView: View {
         }
         .padding(.horizontal, 8)
         .navigationTitle("TinySports")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var leagueSelector: some View {
@@ -137,7 +138,9 @@ private struct ErrorStateCard: View {
             }
 
             Text("Scores Unavailable")
-                .font(.headline.weight(.bold))
+                .font(.subheadline.weight(.bold))
+                .minimumScaleFactor(0.75)
+                .lineLimit(2)
                 .multilineTextAlignment(.center)
 
             Text(message)

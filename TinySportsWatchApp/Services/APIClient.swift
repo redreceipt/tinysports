@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 protocol ScoresFetching {
     func fetchScores(for league: League) async throws -> ScoreboardResponse
@@ -31,6 +32,7 @@ enum ScoresServiceError: LocalizedError {
 struct RemoteScoresService: ScoresFetching {
     let baseURL: URL
     var session: URLSession = .shared
+    private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "network")
 
     func fetchScores(for league: League) async throws -> ScoreboardResponse {
         let endpoint = URL(string: "scores?league=\(league.rawValue)", relativeTo: baseURL)
@@ -42,8 +44,10 @@ struct RemoteScoresService: ScoresFetching {
         let (data, response): (Data, URLResponse)
 
         do {
+            logger.debug("Fetching scores from \(url.absoluteString, privacy: .public)")
             (data, response) = try await session.data(from: url)
         } catch let error as URLError {
+            logger.error("Network request failed: \(error.localizedDescription, privacy: .public)")
             throw ScoresServiceError.connectivity(error)
         }
 
@@ -52,10 +56,18 @@ struct RemoteScoresService: ScoresFetching {
         }
 
         guard (200 ..< 300).contains(httpResponse.statusCode) else {
+            logger.error("Scores endpoint returned HTTP \(httpResponse.statusCode)")
             throw ScoresServiceError.requestFailed(httpResponse.statusCode)
         }
 
-        return try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
+        do {
+            let response = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
+            logger.debug("Decoded \(response.games.count) games for \(league.rawValue, privacy: .public)")
+            return response
+        } catch {
+            logger.error("Score decode failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
     }
 }
 

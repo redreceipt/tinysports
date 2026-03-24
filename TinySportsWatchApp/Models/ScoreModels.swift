@@ -1,5 +1,25 @@
 import Foundation
 
+private enum ScoresAPIDateParser {
+    static let formatters: [DateFormatter] = [
+        makeFormatter("yyyy-MM-dd'T'HH:mm:ss.SSSXXXXX"),
+        makeFormatter("yyyy-MM-dd'T'HH:mm:ssXXXXX"),
+        makeFormatter("yyyy-MM-dd'T'HH:mmXXXXX")
+    ]
+
+    private static func makeFormatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = format
+        return formatter
+    }
+
+    static func parse(_ value: String) -> Date? {
+        formatters.lazy.compactMap { $0.date(from: value) }.first
+    }
+}
+
 enum League: String, CaseIterable, Codable, Identifiable {
     case nfl
     case nba
@@ -80,7 +100,19 @@ struct ScoreboardResponse: Codable, Hashable {
 extension JSONDecoder {
     static var scoresAPI: JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let value = try container.decode(String.self)
+
+            guard let date = ScoresAPIDateParser.parse(value) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Expected ISO-8601 date string, got \(value)"
+                )
+            }
+
+            return date
+        }
         return decoder
     }
 }
@@ -88,7 +120,10 @@ extension JSONDecoder {
 extension JSONEncoder {
     static var scoresAPI: JSONEncoder {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(ScoresAPIDateParser.formatters[0].string(from: date))
+        }
         return encoder
     }
 }

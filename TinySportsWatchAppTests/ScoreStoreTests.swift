@@ -28,6 +28,56 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(decoded.games.first?.homeTeam.abbreviation, "NE")
     }
 
+    func testScoreboardResponseDecodesFractionalSecondDates() throws {
+        let json = """
+        {
+          "league": "nfl",
+          "updatedAt": "2026-03-24T19:41:19.079Z",
+          "games": [
+            {
+              "id": "game-1",
+              "status": "final",
+              "startTime": "2026-03-24T17:00:00Z",
+              "displayClock": "Final",
+              "homeTeam": { "id": "NE", "name": "New England Patriots", "abbreviation": "NE", "score": 14 },
+              "awayTeam": { "id": "BUF", "name": "Buffalo Bills", "abbreviation": "BUF", "score": 17 }
+            }
+          ]
+        }
+        """
+
+        let data = Data(json.utf8)
+        let decoded = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
+
+        XCTAssertEqual(decoded.league, .nfl)
+        XCTAssertEqual(decoded.games.first?.status, .final)
+    }
+
+    func testScoreboardResponseDecodesMinutePrecisionDates() throws {
+        let json = """
+        {
+          "league": "nfl",
+          "updatedAt": "2026-03-24T19:41:19.079Z",
+          "games": [
+            {
+              "id": "game-1",
+              "status": "scheduled",
+              "startTime": "2026-02-08T23:30Z",
+              "displayClock": "",
+              "homeTeam": { "id": "NE", "name": "New England Patriots", "abbreviation": "NE", "score": 0 },
+              "awayTeam": { "id": "SEA", "name": "Seattle Seahawks", "abbreviation": "SEA", "score": 0 }
+            }
+          ]
+        }
+        """
+
+        let data = Data(json.utf8)
+        let decoded = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
+
+        XCTAssertEqual(decoded.games.first?.status, .scheduled)
+        XCTAssertEqual(decoded.games.first?.awayTeam.id, "SEA")
+    }
+
     func testFavoritesPersistenceUsesLeagueBuckets() {
         let defaults = UserDefaults(suiteName: #function)!
         defaults.removePersistentDomain(forName: #function)
