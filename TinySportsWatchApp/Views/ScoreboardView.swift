@@ -3,77 +3,57 @@ import SwiftUI
 struct ScoreboardView: View {
     @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
+    @State private var showingOptions = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                controlsCard
+                headerRow
                 content
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
         }
-    }
-
-    private var controlsCard: some View {
-        VStack(spacing: 10) {
-            leagueSelector
-            filterSelector
-
-            if let updatedAt = scoresStore.lastUpdated(for: scoresStore.selectedLeague) {
-                Text("Updated \(updatedAt)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Button("Refresh") {
-                Task {
-                    await scoresStore.refreshCurrentLeague()
+        .sheet(isPresented: $showingOptions) {
+            ScoreboardOptionsSheet(
+                scoresStore: scoresStore,
+                refresh: {
+                    Task {
+                        await scoresStore.refreshCurrentLeague()
+                    }
                 }
-            }
-            .buttonStyle(.bordered)
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var leagueSelector: some View {
-        HStack(spacing: 6) {
-            ForEach(League.allCases) { league in
-                selectorButton(
-                    title: league.title,
-                    isSelected: scoresStore.selectedLeague == league
-                ) {
-                    scoresStore.selectedLeague = league
-                }
-            }
+            )
         }
     }
 
-    private var filterSelector: some View {
-        HStack(spacing: 6) {
-            ForEach(ScoreFilter.allCases) { filter in
-                selectorButton(
-                    title: filter.title,
-                    isSelected: scoresStore.filter == filter
-                ) {
-                    scoresStore.filter = filter
-                }
-            }
-        }
-    }
-
-    private func selectorButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
+    private var headerRow: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(scoresStore.selectedLeague.title)
                 .font(.footnote.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(isSelected ? Color.accentColor : Color.gray.opacity(0.2))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.gray.opacity(0.12))
+                .clipShape(Capsule())
+
+            if scoresStore.filter == .favorites {
+                Image(systemName: "star.fill")
+                    .font(.caption)
+                    .foregroundStyle(.yellow)
+            }
+
+            Spacer()
+
+            Button {
+                showingOptions = true
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.footnote.weight(.bold))
+                    .frame(width: 30, height: 30)
+                    .background(Color.gray.opacity(0.18))
+                    .clipShape(Circle())
+            }
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -215,18 +195,9 @@ private struct GameRowView: View {
                 }
             }
 
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    teamLine(game.awayTeam)
-                    teamLine(game.homeTeam)
-                }
-
-                Spacer(minLength: 12)
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    scoreLine(game.awayTeam.score)
-                    scoreLine(game.homeTeam.score)
-                }
+            VStack(spacing: 6) {
+                scoreLine(game.awayTeam)
+                scoreLine(game.homeTeam)
             }
         }
         .padding(10)
@@ -234,19 +205,87 @@ private struct GameRowView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func teamLine(_ team: TeamScore) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func scoreLine(_ team: TeamScore) -> some View {
+        HStack(spacing: 10) {
             Text(team.abbreviation)
-                .font(.headline.weight(.bold))
-            Text(team.name)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .font(.title3.monospaced().weight(.semibold))
+                .frame(width: 44, alignment: .leading)
+
+            Spacer(minLength: 0)
+
+            Text("\(team.score)")
+                .font(.title3.monospacedDigit().weight(.bold))
+        }
+    }
+}
+
+private struct ScoreboardOptionsSheet: View {
+    @ObservedObject var scoresStore: ScoresStore
+    let refresh: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                optionsSection(title: "League") {
+                    HStack(spacing: 6) {
+                        ForEach(League.allCases) { league in
+                            selectorButton(
+                                title: league.title,
+                                isSelected: scoresStore.selectedLeague == league
+                            ) {
+                                scoresStore.selectedLeague = league
+                            }
+                        }
+                    }
+                }
+
+                optionsSection(title: "Show") {
+                    HStack(spacing: 6) {
+                        ForEach(ScoreFilter.allCases) { filter in
+                            selectorButton(
+                                title: filter.title,
+                                isSelected: scoresStore.filter == filter
+                            ) {
+                                scoresStore.filter = filter
+                            }
+                        }
+                    }
+                }
+
+                Button("Refresh Now", action: refresh)
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+            }
+            .padding(10)
         }
     }
 
-    private func scoreLine(_ score: Int) -> some View {
-            Text("\(score)")
-            .font(.title3.monospacedDigit().weight(.bold))
+    private func optionsSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content()
+        }
+    }
+
+    private func selectorButton(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .background(isSelected ? Color.accentColor : Color.gray.opacity(0.16))
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
