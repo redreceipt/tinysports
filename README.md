@@ -39,6 +39,8 @@ The API exposes:
 - `GET /api/scores?league=nfl`
 - `GET /api/scores?league=nba`
 
+Production is currently deployed at `https://tinysports-beta.vercel.app/api/`.
+
 ### Tests
 
 API normalization tests:

@@ -1,6 +1,6 @@
 #include "Base.xcconfig"
 
 SCORES_API_SCHEME = https
-SCORES_API_HOST = tinysports.vercel.app
+SCORES_API_HOST = tinysports-beta.vercel.app
 SCORES_API_PORT =
 SCORES_API_PATH = /api/
