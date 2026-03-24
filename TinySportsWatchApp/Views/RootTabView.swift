@@ -10,18 +10,30 @@ struct RootTabView: View {
                 NavigationLink {
                     ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
                 } label: {
-                    Label("Scores", systemImage: "sportscourt.fill")
+                    homeRowLabel(title: "Scores", systemImage: "sportscourt.fill")
                 }
 
                 NavigationLink {
                     FavoritesView(favoritesStore: favoritesStore)
                 } label: {
-                    Label("Favorites", systemImage: "star.fill")
+                    homeRowLabel(title: "Favorites", systemImage: "star.fill")
                 }
             }
             .navigationTitle("Home")
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private func homeRowLabel(title: String, systemImage: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .imageScale(.large)
+                .frame(width: 28, alignment: .center)
+                .padding(.leading, 4)
+
+            Text(title)
+        }
+        .padding(.vertical, 4)
     }
 }
 
