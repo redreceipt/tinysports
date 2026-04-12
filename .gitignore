@@ -4,8 +4,12 @@
 .vercel
 build
 DerivedData
+.deriveddata
+.clang-module-cache
 node_modules
 *.xcuserstate
 xcuserdata/
 *.xccheckout
 *.xcscmblueprint
+.appstore-screenshots/
+TinySports 20*/

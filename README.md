@@ -54,3 +54,31 @@ watchOS build:
 ```bash
 xcodebuild -scheme TinySports -destination 'generic/platform=watchOS Simulator' build
 ```
+
+## TestFlight
+
+The app is configured as a standalone watchOS app (`WKWatchOnly = true`), so it can be distributed through App Store Connect and tested in TestFlight without an iPhone companion app.
+
+Before uploading:
+
+1. Open the project in Xcode and set your Apple team for the `TinySports` target under `Signing & Capabilities`.
+2. If `com.redreceipt.tinysports` is not available in your team, change the bundle identifier to one you control.
+3. Replace the temporary `AppIcon` in `TinySportsWatchApp/Assets.xcassets/AppIcon.appiconset/` if you want a production icon.
+4. Increment `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` for each new TestFlight build.
+
+Upload flow:
+
+1. Regenerate the project if needed:
+
+```bash
+xcodegen generate
+```
+
+2. In Xcode, select `Any watchOS Device (arm64)` and archive the app:
+
+```bash
+xcodebuild -scheme TinySports -configuration Release -destination 'generic/platform=watchOS' archive
+```
+
+3. From Xcode Organizer, distribute the archive to `App Store Connect`.
+4. In App Store Connect, create the watchOS app record if it does not exist yet, wait for processing, then add your son as an internal or external TestFlight tester.
