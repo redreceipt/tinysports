@@ -1,6 +1,6 @@
 # TinySports
 
-TinySports is a standalone Apple Watch MVP for kid-friendly live sports scores.
+TinySports is a standalone Apple Watch MVP for live sports scores.
 
 ## Repo layout
 

@@ -13,7 +13,7 @@ App name:
 `TinySports`
 
 Subtitle:
-`Kid-friendly live scores`
+`Live scores on your wrist`
 
 Promotional text:
 `Check live NFL and NBA scores from Apple Watch, then star favorite teams for a faster view.`
@@ -30,7 +30,7 @@ Features:
 - No account required`
 
 Keywords:
-`sports,scores,nfl,nba,watch,apple watch,kids,favorites`
+`sports,scores,nfl,nba,watch,apple watch,live,favorites`
 
 Support URL:
 Use the project/site URL you want customers to see publicly.
