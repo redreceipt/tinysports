@@ -4,6 +4,7 @@ import Foundation
 final class FavoritesStore: ObservableObject {
     @Published private(set) var nflFavorites: Set<String>
     @Published private(set) var nbaFavorites: Set<String>
+    @Published private(set) var mlbFavorites: Set<String>
 
     private let userDefaults: UserDefaults
 
@@ -11,6 +12,7 @@ final class FavoritesStore: ObservableObject {
         self.userDefaults = userDefaults
         nflFavorites = FavoritesStore.loadFavorites(forKey: "favorites.nfl", userDefaults: userDefaults)
         nbaFavorites = FavoritesStore.loadFavorites(forKey: "favorites.nba", userDefaults: userDefaults)
+        mlbFavorites = FavoritesStore.loadFavorites(forKey: "favorites.mlb", userDefaults: userDefaults)
     }
 
     func favorites(for league: League) -> Set<String> {
@@ -19,6 +21,8 @@ final class FavoritesStore: ObservableObject {
             return nflFavorites
         case .nba:
             return nbaFavorites
+        case .mlb:
+            return mlbFavorites
         }
     }
 
@@ -52,6 +56,9 @@ final class FavoritesStore: ObservableObject {
         case .nba:
             nbaFavorites = favorites
             userDefaults.set(sortedFavorites, forKey: "favorites.nba")
+        case .mlb:
+            mlbFavorites = favorites
+            userDefaults.set(sortedFavorites, forKey: "favorites.mlb")
         }
     }
 

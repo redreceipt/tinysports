@@ -1,7 +1,7 @@
 import { normalizeScoreboard } from "./lib/normalize.js";
 import { fetchLeagueScoreboard } from "./lib/upstream.js";
 
-const VALID_LEAGUES = new Set(["nfl", "nba"]);
+const VALID_LEAGUES = new Set(["nfl", "nba", "mlb"]);
 
 function json(res, statusCode, body) {
   res.statusCode = statusCode;
@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   const league = String(req.query?.league || "").toLowerCase();
 
   if (!VALID_LEAGUES.has(league)) {
-    return json(res, 400, { error: "League must be nfl or nba." });
+    return json(res, 400, { error: "League must be nfl, nba, or mlb." });
   }
 
   try {
