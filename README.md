@@ -64,7 +64,7 @@ Before uploading:
 1. Open the project in Xcode and set your Apple team for the `TinySports` target under `Signing & Capabilities`.
 2. If `com.redreceipt.tinysports` is not available in your team, change the bundle identifier to one you control.
 3. Replace the temporary `AppIcon` in `TinySportsWatchApp/Assets.xcassets/AppIcon.appiconset/` if you want a production icon.
-4. Increment `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml` for each new TestFlight build.
+4. Increment `MARKETING_VERSION` in `project.yml` for each new release version. For local/manual TestFlight uploads, also increment `CURRENT_PROJECT_VERSION`.
 
 Upload flow:
 
@@ -86,3 +86,5 @@ xcodebuild -scheme TinySports -configuration Release -destination 'generic/platf
 ### Xcode Cloud
 
 For Xcode Cloud, use the shared `TinySports` scheme and set the archive destination to `Any iOS Device`. Even though the shipped product is a standalone watchOS app, the scheme's archive product is the iOS container target (`application.watchapp2-container`), so `generic/platform=watchOS` will fail destination matching.
+
+This repo includes `ci_scripts/ci_post_clone.sh`, which sets `CURRENT_PROJECT_VERSION` to Xcode Cloud's `CI_BUILD_NUMBER` before the build starts. In the workflow, set `Next Build Number` to a value higher than the last uploaded TestFlight build for this app.
