@@ -74,11 +74,15 @@ Upload flow:
 xcodegen generate
 ```
 
-2. In Xcode, select `Any watchOS Device (arm64)` and archive the app:
+2. In Xcode, select `Any iOS Device` and archive the app. The shared `TinySports` scheme archives the iOS watch container target, which embeds the standalone watch app:
 
 ```bash
-xcodebuild -scheme TinySports -configuration Release -destination 'generic/platform=watchOS' archive
+xcodebuild -scheme TinySports -configuration Release -destination 'generic/platform=iOS' archive
 ```
 
 3. From Xcode Organizer, distribute the archive to `App Store Connect`.
 4. In App Store Connect, create the watchOS app record if it does not exist yet, wait for processing, then add your son as an internal or external TestFlight tester.
+
+### Xcode Cloud
+
+For Xcode Cloud, use the shared `TinySports` scheme and set the archive destination to `Any iOS Device`. Even though the shipped product is a standalone watchOS app, the scheme's archive product is the iOS container target (`application.watchapp2-container`), so `generic/platform=watchOS` will fail destination matching.
