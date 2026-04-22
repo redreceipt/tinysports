@@ -12,6 +12,8 @@ enum TeamCatalog {
             return nflTeams
         case .nba:
             return nbaTeams
+        case .mlb:
+            return mlbTeams
         }
     }
 
@@ -81,5 +83,38 @@ enum TeamCatalog {
         .init(id: "TOR", name: "Toronto Raptors"),
         .init(id: "UTA", name: "Utah Jazz"),
         .init(id: "WSH", name: "Washington Wizards")
+    ]
+
+    private static let mlbTeams: [TeamOption] = [
+        .init(id: "ARI", name: "Arizona Diamondbacks"),
+        .init(id: "ATL", name: "Atlanta Braves"),
+        .init(id: "BAL", name: "Baltimore Orioles"),
+        .init(id: "BOS", name: "Boston Red Sox"),
+        .init(id: "CHC", name: "Chicago Cubs"),
+        .init(id: "CWS", name: "Chicago White Sox"),
+        .init(id: "CIN", name: "Cincinnati Reds"),
+        .init(id: "CLE", name: "Cleveland Guardians"),
+        .init(id: "COL", name: "Colorado Rockies"),
+        .init(id: "DET", name: "Detroit Tigers"),
+        .init(id: "HOU", name: "Houston Astros"),
+        .init(id: "KC", name: "Kansas City Royals"),
+        .init(id: "LAA", name: "Los Angeles Angels"),
+        .init(id: "LAD", name: "Los Angeles Dodgers"),
+        .init(id: "MIA", name: "Miami Marlins"),
+        .init(id: "MIL", name: "Milwaukee Brewers"),
+        .init(id: "MIN", name: "Minnesota Twins"),
+        .init(id: "NYM", name: "New York Mets"),
+        .init(id: "NYY", name: "New York Yankees"),
+        .init(id: "OAK", name: "Oakland Athletics"),
+        .init(id: "PHI", name: "Philadelphia Phillies"),
+        .init(id: "PIT", name: "Pittsburgh Pirates"),
+        .init(id: "SD", name: "San Diego Padres"),
+        .init(id: "SF", name: "San Francisco Giants"),
+        .init(id: "SEA", name: "Seattle Mariners"),
+        .init(id: "STL", name: "St. Louis Cardinals"),
+        .init(id: "TB", name: "Tampa Bay Rays"),
+        .init(id: "TEX", name: "Texas Rangers"),
+        .init(id: "TOR", name: "Toronto Blue Jays"),
+        .init(id: "WSH", name: "Washington Nationals")
     ]
 }

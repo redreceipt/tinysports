@@ -1,0 +1,74 @@
+{
+  "events": [
+    {
+      "id": "401700001",
+      "date": "2026-07-04T17:05:00Z",
+      "status": {
+        "type": {
+          "state": "post",
+          "completed": true,
+          "shortDetail": "Final"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {
+                "displayName": "New York Yankees",
+                "shortDisplayName": "Yankees",
+                "abbreviation": "NYY"
+              },
+              "score": "5"
+            },
+            {
+              "homeAway": "away",
+              "team": {
+                "displayName": "Boston Red Sox",
+                "shortDisplayName": "Red Sox",
+                "abbreviation": "BOS"
+              },
+              "score": "3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401700002",
+      "date": "2026-07-04T20:10:00Z",
+      "status": {
+        "type": {
+          "state": "in",
+          "completed": false,
+          "shortDetail": "Bot 7th"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {
+                "displayName": "Los Angeles Dodgers",
+                "shortDisplayName": "Dodgers",
+                "abbreviation": "LAD"
+              },
+              "score": "4"
+            },
+            {
+              "homeAway": "away",
+              "team": {
+                "displayName": "San Francisco Giants",
+                "shortDisplayName": "Giants",
+                "abbreviation": "SF"
+              },
+              "score": "2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -5,8 +5,9 @@ struct FavoritesView: View {
 
     var body: some View {
         List {
-            teamSection(for: .nfl)
-            teamSection(for: .nba)
+            ForEach(League.allCases) { league in
+                teamSection(for: league)
+            }
         }
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
