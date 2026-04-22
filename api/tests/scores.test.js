@@ -43,11 +43,23 @@ test("normalizeScoreboard maps NBA final games", async () => {
   assert.equal(result.games[0].awayTeam.abbreviation, "NY");
 });
 
+test("normalizeScoreboard maps MLB games", async () => {
+  const payload = await loadFixture("espn-mlb.json");
+  const result = normalizeScoreboard(payload, "mlb");
+
+  assert.equal(result.league, "mlb");
+  assert.equal(result.games.length, 2);
+  assert.equal(result.games[0].status, "final");
+  assert.equal(result.games[0].homeTeam.abbreviation, "NYY");
+  assert.equal(result.games[1].status, "live");
+  assert.equal(result.games[1].displayClock, "Bot 7th");
+});
+
 test("handler rejects invalid leagues", async () => {
   const response = createResponseRecorder();
 
-  await handler({ method: "GET", query: { league: "mlb" } }, response);
+  await handler({ method: "GET", query: { league: "hockey" } }, response);
 
   assert.equal(response.statusCode, 400);
-  assert.match(response.body, /nfl or nba/i);
+  assert.match(response.body, /nfl, nba, or mlb/i);
 });
