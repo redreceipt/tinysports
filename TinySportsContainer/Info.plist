@@ -24,6 +24,8 @@
 	<false/>
 	<key>LSApplicationLaunchProhibited</key>
 	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
 	<key>UIRequiresFullScreen</key>
 	<true/>
 </dict>

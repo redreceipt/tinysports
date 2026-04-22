@@ -10,7 +10,7 @@ configs:
 settings:
   base:
     CURRENT_PROJECT_VERSION: 6
-    MARKETING_VERSION: 0.1.0
+    MARKETING_VERSION: 0.1.1
     SWIFT_VERSION: 5.0
 targets:
   TinySports:
@@ -27,6 +27,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationLaunchProhibited: true
+        UILaunchScreen: {}
         UIRequiresFullScreen: true
     settings:
       base:
@@ -37,7 +38,7 @@ targets:
         GENERATE_INFOPLIST_FILE: false
         INFOPLIST_FILE: TinySportsContainer/Info.plist
         SKIP_INSTALL: NO
-        TARGETED_DEVICE_FAMILY: 1
+        TARGETED_DEVICE_FAMILY: "1,2"
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
