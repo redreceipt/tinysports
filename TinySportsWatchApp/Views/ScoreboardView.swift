@@ -6,10 +6,16 @@ struct ScoreboardView: View {
     @State private var showingOptions = false
 
     var body: some View {
-        List {
-            content
+        TabView(selection: $scoresStore.selectedDayOffset) {
+            ForEach(scoresStore.availableDayOffsets, id: \.self) { dayOffset in
+                List {
+                    dayContent(for: dayOffset)
+                }
+                .tag(dayOffset)
+            }
         }
-        .navigationTitle("Scores")
+        .tabViewStyle(.verticalPage(transitionStyle: .blur))
+        .navigationTitle(scoresStore.title(for: scoresStore.selectedDayOffset))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -26,20 +32,23 @@ struct ScoreboardView: View {
                     scoresStore: scoresStore,
                     refresh: {
                         Task {
-                            await scoresStore.refreshCurrentLeague()
+                            await scoresStore.refreshVisibleRange()
                         }
                     }
                 )
             }
         }
+        .task {
+            await scoresStore.refreshVisibleRange()
+        }
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func dayContent(for dayOffset: Int) -> some View {
         let favorites = favoritesStore.favorites(for: scoresStore.selectedLeague)
-        let games = scoresStore.displayedGames(for: favorites)
+        let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset)
 
-        if scoresStore.isLoading, games.isEmpty {
+        if scoresStore.isLoading, dayOffset == scoresStore.selectedDayOffset, games.isEmpty {
             Section {
                 HStack {
                     Spacer()
@@ -47,7 +56,9 @@ struct ScoreboardView: View {
                     Spacer()
                 }
             }
-        } else if let errorMessage = scoresStore.errorMessage, games.isEmpty {
+        } else if let errorMessage = scoresStore.errorMessage,
+                  dayOffset == scoresStore.selectedDayOffset,
+                  games.isEmpty {
             Section {
                 ContentUnavailableView {
                     Label("Scores Unavailable", systemImage: "wifi.exclamationmark")
@@ -63,11 +74,19 @@ struct ScoreboardView: View {
             }
         } else if games.isEmpty {
             Section {
-                ContentUnavailableView("No Games", systemImage: "sportscourt", description: Text(emptyMessage))
+                ContentUnavailableView(
+                    "No Games",
+                    systemImage: "sportscourt",
+                    description: Text(scoresStore.emptyMessage(for: dayOffset))
+                )
             }
         } else {
             Section {
                 rows(games: games, favorites: favorites)
+            } footer: {
+                if let lastUpdated = scoresStore.lastUpdated(for: scoresStore.selectedLeague, dayOffset: dayOffset) {
+                    Text("Updated \(lastUpdated)")
+                }
             }
         }
     }
@@ -76,15 +95,6 @@ struct ScoreboardView: View {
     private func rows(games: [GameSummary], favorites: Set<String>) -> some View {
         ForEach(games) { game in
             GameRowView(game: game, highlighted: isFavorite(game, favorites: favorites))
-        }
-    }
-
-    private var emptyMessage: String {
-        switch scoresStore.filter {
-        case .all:
-            return "No games right now."
-        case .favorites:
-            return "Add favorite teams to filter scores."
         }
     }
 

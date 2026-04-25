@@ -1,54 +1,124 @@
 import Foundation
 
 enum MockData {
-    static func scoreboard(for league: League) -> ScoreboardResponse {
+    static func scoreboard(for league: League, dayOffset: Int) -> ScoreboardResponse {
+        let calendar = Calendar.scoreboard
+        let updatedAt = Date(timeIntervalSince1970: 1_710_000_000)
+        let baseDate = calendar.autoupdatingDate(forOffset: dayOffset, from: updatedAt)
+
         switch league {
         case .nfl:
             return ScoreboardResponse(
                 league: .nfl,
-                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
-                games: [
-                    GameSummary(
-                        id: "nfl-1",
-                        status: .live,
-                        startTime: Date(timeIntervalSince1970: 1_710_000_000),
-                        displayClock: "Q3 08:21",
-                        homeTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 14),
-                        awayTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 17)
-                    ),
-                    GameSummary(
-                        id: "nfl-2",
-                        status: .scheduled,
-                        startTime: Date(timeIntervalSince1970: 1_710_003_600),
-                        displayClock: "",
-                        homeTeam: TeamScore(id: "DAL", name: "Dallas Cowboys", abbreviation: "DAL", score: 0),
-                        awayTeam: TeamScore(id: "PHI", name: "Philadelphia Eagles", abbreviation: "PHI", score: 0)
-                    )
-                ]
+                updatedAt: updatedAt,
+                games: nflGames(for: dayOffset, on: baseDate, calendar: calendar)
             )
         case .nba:
             return ScoreboardResponse(
                 league: .nba,
-                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
-                games: [
-                    GameSummary(
-                        id: "nba-1",
-                        status: .final,
-                        startTime: Date(timeIntervalSince1970: 1_710_000_000),
-                        displayClock: "Final",
-                        homeTeam: TeamScore(id: "BOS", name: "Boston Celtics", abbreviation: "BOS", score: 114),
-                        awayTeam: TeamScore(id: "NY", name: "New York Knicks", abbreviation: "NY", score: 109)
-                    ),
-                    GameSummary(
-                        id: "nba-2",
-                        status: .live,
-                        startTime: Date(timeIntervalSince1970: 1_710_001_800),
-                        displayClock: "Q4 04:12",
-                        homeTeam: TeamScore(id: "GS", name: "Golden State Warriors", abbreviation: "GS", score: 98),
-                        awayTeam: TeamScore(id: "LAL", name: "Los Angeles Lakers", abbreviation: "LAL", score: 101)
-                    )
-                ]
+                updatedAt: updatedAt,
+                games: nbaGames(for: dayOffset, on: baseDate, calendar: calendar)
             )
         }
+    }
+
+    private static func nflGames(for dayOffset: Int, on baseDate: Date, calendar: Calendar) -> [GameSummary] {
+        switch dayOffset {
+        case -1:
+            return [
+                GameSummary(
+                    id: "nfl-yesterday-1",
+                    status: .final,
+                    startTime: gameDate(hour: 13, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "Final",
+                    homeTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 21),
+                    awayTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 24)
+                )
+            ]
+        case 0:
+            return [
+                GameSummary(
+                    id: "nfl-today-1",
+                    status: .live,
+                    startTime: gameDate(hour: 16, minute: 25, on: baseDate, calendar: calendar),
+                    displayClock: "Q3 08:21",
+                    homeTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 14),
+                    awayTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 17)
+                ),
+                GameSummary(
+                    id: "nfl-today-2",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 20, minute: 20, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "DAL", name: "Dallas Cowboys", abbreviation: "DAL", score: 0),
+                    awayTeam: TeamScore(id: "PHI", name: "Philadelphia Eagles", abbreviation: "PHI", score: 0)
+                )
+            ]
+        case 1, 3, 6:
+            return [
+                GameSummary(
+                    id: "nfl-upcoming-\(dayOffset)-1",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 19, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "KC", name: "Kansas City Chiefs", abbreviation: "KC", score: 0),
+                    awayTeam: TeamScore(id: "BAL", name: "Baltimore Ravens", abbreviation: "BAL", score: 0)
+                )
+            ]
+        default:
+            return []
+        }
+    }
+
+    private static func nbaGames(for dayOffset: Int, on baseDate: Date, calendar: Calendar) -> [GameSummary] {
+        switch dayOffset {
+        case -1:
+            return [
+                GameSummary(
+                    id: "nba-yesterday-1",
+                    status: .final,
+                    startTime: gameDate(hour: 19, minute: 30, on: baseDate, calendar: calendar),
+                    displayClock: "Final",
+                    homeTeam: TeamScore(id: "BOS", name: "Boston Celtics", abbreviation: "BOS", score: 114),
+                    awayTeam: TeamScore(id: "NY", name: "New York Knicks", abbreviation: "NY", score: 109)
+                )
+            ]
+        case 0:
+            return [
+                GameSummary(
+                    id: "nba-today-1",
+                    status: .final,
+                    startTime: gameDate(hour: 18, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "Final",
+                    homeTeam: TeamScore(id: "BOS", name: "Boston Celtics", abbreviation: "BOS", score: 114),
+                    awayTeam: TeamScore(id: "NY", name: "New York Knicks", abbreviation: "NY", score: 109)
+                ),
+                GameSummary(
+                    id: "nba-today-2",
+                    status: .live,
+                    startTime: gameDate(hour: 20, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "Q4 04:12",
+                    homeTeam: TeamScore(id: "GS", name: "Golden State Warriors", abbreviation: "GS", score: 98),
+                    awayTeam: TeamScore(id: "LAL", name: "Los Angeles Lakers", abbreviation: "LAL", score: 101)
+                )
+            ]
+        case 2, 4, 5, 7:
+            return [
+                GameSummary(
+                    id: "nba-upcoming-\(dayOffset)-1",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 19, minute: 30, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "MIA", name: "Miami Heat", abbreviation: "MIA", score: 0),
+                    awayTeam: TeamScore(id: "MIL", name: "Milwaukee Bucks", abbreviation: "MIL", score: 0)
+                )
+            ]
+        default:
+            return []
+        }
+    }
+
+    private static func gameDate(hour: Int, minute: Int, on baseDate: Date, calendar: Calendar) -> Date {
+        calendar.date(bySettingHour: hour, minute: minute, second: 0, of: baseDate) ?? baseDate
     }
 }

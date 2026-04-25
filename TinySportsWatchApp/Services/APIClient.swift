@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 protocol ScoresFetching {
-    func fetchScores(for league: League) async throws -> ScoreboardResponse
+    func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse
 }
 
 enum ScoresServiceError: LocalizedError {
@@ -34,8 +34,9 @@ struct RemoteScoresService: ScoresFetching {
     var session: URLSession = .shared
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "network")
 
-    func fetchScores(for league: League) async throws -> ScoreboardResponse {
-        let endpoint = URL(string: "scores?league=\(league.rawValue)", relativeTo: baseURL)
+    func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+        let date = Calendar.scoreboard.scoreboardDateString(forOffset: dayOffset)
+        let endpoint = URL(string: "scores?league=\(league.rawValue)&date=\(date)", relativeTo: baseURL)
 
         guard let url = endpoint else {
             throw ScoresServiceError.invalidResponse
@@ -62,7 +63,7 @@ struct RemoteScoresService: ScoresFetching {
 
         do {
             let response = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
-            logger.debug("Decoded \(response.games.count) games for \(league.rawValue, privacy: .public)")
+            logger.debug("Decoded \(response.games.count) games for \(league.rawValue, privacy: .public) on \(date, privacy: .public)")
             return response
         } catch {
             logger.error("Score decode failed: \(String(describing: error), privacy: .public)")
@@ -72,7 +73,7 @@ struct RemoteScoresService: ScoresFetching {
 }
 
 struct PreviewScoresService: ScoresFetching {
-    func fetchScores(for league: League) async throws -> ScoreboardResponse {
-        MockData.scoreboard(for: league)
+    func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+        MockData.scoreboard(for: league, dayOffset: dayOffset)
     }
 }

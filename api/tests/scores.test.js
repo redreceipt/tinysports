@@ -53,11 +53,21 @@ test("handler rejects invalid leagues", async () => {
   assert.match(response.body, /nfl or nba/i);
 });
 
+test("handler rejects invalid dates", async () => {
+  const response = createResponseRecorder();
+
+  await handler({ method: "GET", query: { league: "nba", date: "2026-04-25" } }, response);
+
+  assert.equal(response.statusCode, 400);
+  assert.match(response.body, /yyyymmdd/i);
+});
+
 test("fetchLeagueScoreboard requests the current Eastern date explicitly", async () => {
   let requestedURL = null;
 
   await fetchLeagueScoreboard(
     "nba",
+    {},
     async (url) => {
       requestedURL = url;
       return {
@@ -76,4 +86,25 @@ test("fetchLeagueScoreboard requests the current Eastern date explicitly", async
     month: "2-digit",
     day: "2-digit"
   }).format(new Date()).replaceAll("-", ""));
+});
+
+test("fetchLeagueScoreboard uses an explicit requested date", async () => {
+  let requestedURL = null;
+
+  await fetchLeagueScoreboard(
+    "nfl",
+    { date: "20260425" },
+    async (url) => {
+      requestedURL = url;
+      return {
+        ok: true,
+        async json() {
+          return { events: [] };
+        }
+      };
+    }
+  );
+
+  assert.ok(requestedURL instanceof URL);
+  assert.equal(requestedURL.searchParams.get("dates"), "20260425");
 });
