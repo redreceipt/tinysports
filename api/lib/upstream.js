@@ -4,12 +4,26 @@ export const FEED_URLS = {
   mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"
 };
 
-export async function fetchLeagueScoreboard(league, fetchImpl = fetch) {
-  const url = FEED_URLS[league];
+function currentEasternDateString(now = new Date()) {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  });
 
-  if (!url) {
+  return formatter.format(now).replaceAll("-", "");
+}
+
+export async function fetchLeagueScoreboard(league, fetchImpl = fetch) {
+  const baseURL = FEED_URLS[league];
+
+  if (!baseURL) {
     throw new Error("Unsupported league");
   }
+
+  const url = new URL(baseURL);
+  url.searchParams.set("dates", currentEasternDateString());
 
   const response = await fetchImpl(url, {
     headers: {
