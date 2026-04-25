@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 
 import handler from "../scores.js";
 import { normalizeScoreboard } from "../lib/normalize.js";
+import { fetchLeagueScoreboard } from "../lib/upstream.js";
 
 async function loadFixture(name) {
   const raw = await fs.readFile(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
@@ -50,4 +51,29 @@ test("handler rejects invalid leagues", async () => {
 
   assert.equal(response.statusCode, 400);
   assert.match(response.body, /nfl or nba/i);
+});
+
+test("fetchLeagueScoreboard requests the current Eastern date explicitly", async () => {
+  let requestedURL = null;
+
+  await fetchLeagueScoreboard(
+    "nba",
+    async (url) => {
+      requestedURL = url;
+      return {
+        ok: true,
+        async json() {
+          return { events: [] };
+        }
+      };
+    }
+  );
+
+  assert.ok(requestedURL instanceof URL);
+  assert.equal(requestedURL.searchParams.get("dates"), new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date()).replaceAll("-", ""));
 });
