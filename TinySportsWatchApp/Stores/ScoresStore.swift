@@ -2,6 +2,11 @@ import Foundation
 
 @MainActor
 final class ScoresStore: ObservableObject {
+    struct ScoreboardKey: Hashable {
+        let league: League
+        let dayOffset: Int
+    }
+
     @Published var selectedLeague: League = .nfl {
         didSet {
             Task {
@@ -11,7 +16,16 @@ final class ScoresStore: ObservableObject {
     }
 
     @Published var filter: ScoreFilter = .all
-    @Published private(set) var boards: [League: ScoreboardResponse] = [:]
+    @Published var selectedDayOffset = 0 {
+        didSet {
+            guard oldValue != selectedDayOffset else { return }
+
+            Task {
+                await refreshCurrentLeague()
+            }
+        }
+    }
+    @Published private(set) var boards: [ScoreboardKey: ScoreboardResponse] = [:]
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
 
@@ -48,11 +62,21 @@ final class ScoresStore: ObservableObject {
     }
 
     func refreshCurrentLeague() async {
-        let needsSpinner = games(for: selectedLeague).isEmpty
-        await refresh(league: selectedLeague, showSpinner: needsSpinner)
+        let needsSpinner = games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty
+        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
     }
 
-    func refresh(league: League, showSpinner: Bool = false) async {
+    func refreshVisibleRange() async {
+        await withTaskGroup(of: Void.self) { group in
+            for dayOffset in availableDayOffsets {
+                group.addTask { [weak self] in
+                    await self?.refresh(league: self?.selectedLeague ?? .nfl, dayOffset: dayOffset)
+                }
+            }
+        }
+    }
+
+    func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
         if showSpinner {
             isLoading = true
         }
@@ -60,31 +84,80 @@ final class ScoresStore: ObservableObject {
         errorMessage = nil
 
         do {
-            boards[league] = try await service.fetchScores(for: league)
+            let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
+            boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
         } catch {
-            errorMessage = error.localizedDescription
+            if dayOffset == selectedDayOffset {
+                errorMessage = error.localizedDescription
+            }
         }
 
-        isLoading = false
-    }
-
-    func games(for league: League) -> [GameSummary] {
-        (boards[league]?.games ?? []).sorted(by: { $0.startTime < $1.startTime })
-    }
-
-    func displayedGames(for favorites: Set<String>) -> [GameSummary] {
-        let currentGames = games(for: selectedLeague)
-
-        guard filter == .favorites else {
-            return currentGames
-        }
-
-        return currentGames.filter { game in
-            favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
+        if showSpinner {
+            isLoading = false
         }
     }
 
-    func lastUpdated(for league: League) -> String? {
-        boards[league]?.updatedAt.formatted(date: .omitted, time: .shortened)
+    func games(for league: League, dayOffset: Int) -> [GameSummary] {
+        let key = ScoreboardKey(league: league, dayOffset: dayOffset)
+        return (boards[key]?.games ?? []).sorted(by: { $0.startTime < $1.startTime })
+    }
+
+    func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
+        let currentGames = games(for: selectedLeague, dayOffset: dayOffset)
+
+        guard filter == .all else {
+            return currentGames.filter { game in
+                favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
+            }
+        }
+
+        return currentGames
+    }
+
+    func lastUpdated(for league: League, dayOffset: Int) -> String? {
+        let key = ScoreboardKey(league: league, dayOffset: dayOffset)
+        return boards[key]?.updatedAt.formatted(date: .omitted, time: .shortened)
+    }
+
+    func title(for dayOffset: Int) -> String {
+        switch dayOffset {
+        case -1:
+            return "Yesterday"
+        case 0:
+            return "Today"
+        case 1:
+            return "Tomorrow"
+        default:
+            return dayLabel(for: dayOffset)
+        }
+    }
+
+    func emptyMessage(for dayOffset: Int) -> String {
+        let dayDescription: String
+        switch dayOffset {
+        case -1:
+            dayDescription = "yesterday"
+        case 0:
+            dayDescription = "today"
+        case 1:
+            dayDescription = "tomorrow"
+        default:
+            dayDescription = dayLabel(for: dayOffset)
+        }
+
+        switch filter {
+        case .all:
+            return "No games \(dayDescription)."
+        case .favorites:
+            return "No favorite games \(dayDescription)."
+        }
+    }
+
+    var availableDayOffsets: [Int] {
+        Array(-1 ... 7)
+    }
+
+    private func dayLabel(for dayOffset: Int) -> String {
+        Calendar.scoreboard.scoreboardWeekdayString(forOffset: dayOffset)
     }
 }

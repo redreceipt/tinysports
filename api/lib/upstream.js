@@ -15,16 +15,25 @@ function currentEasternDateString(now = new Date()) {
   return formatter.format(now).replaceAll("-", "");
 }
 
-export async function fetchLeagueScoreboard(league, fetchImpl = fetch) {
+function isValidDateString(value) {
+  return /^\d{8}$/.test(value);
+}
+
+export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fetch) {
   const baseURL = FEED_URLS[league];
 
   if (!baseURL) {
     throw new Error("Unsupported league");
   }
 
-  const url = new URL(baseURL);
-  url.searchParams.set("dates", currentEasternDateString());
+  const requestedDate = options.date ?? currentEasternDateString();
 
+  if (!isValidDateString(requestedDate)) {
+    throw new Error("Invalid date");
+  }
+
+  const url = new URL(baseURL);
+  url.searchParams.set("dates", requestedDate);
   const response = await fetchImpl(url, {
     headers: {
       "user-agent": "tinysports-score-proxy"

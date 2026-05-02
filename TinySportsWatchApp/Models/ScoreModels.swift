@@ -128,3 +128,38 @@ extension JSONEncoder {
         return encoder
     }
 }
+
+extension Calendar {
+    static var scoreboard: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .current
+        return calendar
+    }
+
+    func autoupdatingDate(forOffset dayOffset: Int, from referenceDate: Date = Date()) -> Date {
+        let startOfDay = startOfDay(for: referenceDate)
+        return date(byAdding: .day, value: dayOffset, to: startOfDay) ?? referenceDate
+    }
+
+    func scoreboardDateString(forOffset dayOffset: Int, from referenceDate: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = self
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "yyyyMMdd"
+        return formatter.string(from: autoupdatingDate(forOffset: dayOffset, from: referenceDate))
+    }
+
+    func scoreboardWeekdayString(
+        forOffset dayOffset: Int,
+        from referenceDate: Date = Date(),
+        locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = self
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEE")
+        return formatter.string(from: autoupdatingDate(forOffset: dayOffset, from: referenceDate))
+    }
+}

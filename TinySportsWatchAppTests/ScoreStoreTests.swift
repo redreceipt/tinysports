@@ -97,9 +97,50 @@ final class ScoreStoreTests: XCTestCase {
 
         await store.refreshCurrentLeague()
 
-        let games = store.displayedGames(for: ["BUF"])
+        let games = store.displayedGames(for: ["BUF"], dayOffset: 0)
 
         XCTAssertEqual(games.count, 1)
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
+    }
+
+    func testDayOffsetIsIncludedInBoardCacheKey() async {
+        let store = ScoresStore(service: PreviewScoresService())
+
+        await store.refresh(league: .nfl, dayOffset: -1)
+        await store.refresh(league: .nfl, dayOffset: 0)
+
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: -1).count, 1)
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: 0).count, 2)
+    }
+
+    func testScoreboardDateStringUsesEasternCalendar() {
+        var calendar = Calendar.scoreboard
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let referenceDate = formatter.date(from: "2026-04-25T04:30:00Z")!
+
+        XCTAssertEqual(calendar.scoreboardDateString(forOffset: 0, from: referenceDate), "20260425")
+        XCTAssertEqual(calendar.scoreboardDateString(forOffset: -1, from: referenceDate), "20260424")
+        XCTAssertEqual(calendar.scoreboardDateString(forOffset: 1, from: referenceDate), "20260426")
+    }
+
+    func testScoreboardWeekdayStringUsesEasternTimezoneForFormatting() {
+        var calendar = Calendar.scoreboard
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let referenceDate = formatter.date(from: "2026-04-27T04:30:00Z")!
+
+        XCTAssertEqual(
+            calendar.scoreboardWeekdayString(
+                forOffset: 0,
+                from: referenceDate,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            "Monday"
+        )
     }
 }

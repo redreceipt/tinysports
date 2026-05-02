@@ -20,7 +20,7 @@ struct TinySportsApp: App {
             RootTabView(scoresStore: scoresStore, favoritesStore: favoritesStore)
                 .task {
                     scoresStore.setActive(scenePhase == .active)
-                    await scoresStore.refreshCurrentLeague()
+                    await scoresStore.refreshVisibleRange()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     scoresStore.setActive(newPhase == .active)
