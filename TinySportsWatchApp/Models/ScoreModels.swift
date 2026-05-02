@@ -148,4 +148,17 @@ extension Calendar {
         formatter.dateFormat = "yyyyMMdd"
         return formatter.string(from: autoupdatingDate(forOffset: dayOffset, from: referenceDate))
     }
+
+    func scoreboardWeekdayString(
+        forOffset dayOffset: Int,
+        from referenceDate: Date = Date(),
+        locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = self
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEE")
+        return formatter.string(from: autoupdatingDate(forOffset: dayOffset, from: referenceDate))
+    }
 }

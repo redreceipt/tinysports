@@ -158,7 +158,6 @@ final class ScoresStore: ObservableObject {
     }
 
     private func dayLabel(for dayOffset: Int) -> String {
-        Calendar.scoreboard.autoupdatingDate(forOffset: dayOffset)
-            .formatted(.dateTime.weekday(.wide))
+        Calendar.scoreboard.scoreboardWeekdayString(forOffset: dayOffset)
     }
 }

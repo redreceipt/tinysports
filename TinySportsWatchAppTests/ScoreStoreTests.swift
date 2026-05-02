@@ -125,4 +125,22 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(calendar.scoreboardDateString(forOffset: -1, from: referenceDate), "20260424")
         XCTAssertEqual(calendar.scoreboardDateString(forOffset: 1, from: referenceDate), "20260426")
     }
+
+    func testScoreboardWeekdayStringUsesEasternTimezoneForFormatting() {
+        var calendar = Calendar.scoreboard
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let referenceDate = formatter.date(from: "2026-04-27T04:30:00Z")!
+
+        XCTAssertEqual(
+            calendar.scoreboardWeekdayString(
+                forOffset: 0,
+                from: referenceDate,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            "Monday"
+        )
+    }
 }
