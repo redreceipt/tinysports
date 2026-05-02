@@ -1,6 +1,7 @@
 export const FEED_URLS = {
   nfl: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
-  nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+  nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+  mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"
 };
 
 function currentEasternDateString(now = new Date()) {
@@ -33,7 +34,6 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
 
   const url = new URL(baseURL);
   url.searchParams.set("dates", requestedDate);
-
   const response = await fetchImpl(url, {
     headers: {
       "user-agent": "tinysports-score-proxy"

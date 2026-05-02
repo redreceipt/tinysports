@@ -23,6 +23,7 @@ private enum ScoresAPIDateParser {
 enum League: String, CaseIterable, Codable, Identifiable {
     case nfl
     case nba
+    case mlb
 
     var id: String { rawValue }
 

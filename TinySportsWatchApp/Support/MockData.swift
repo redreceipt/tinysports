@@ -19,6 +19,29 @@ enum MockData {
                 updatedAt: updatedAt,
                 games: nbaGames(for: dayOffset, on: baseDate, calendar: calendar)
             )
+        case .mlb:
+            return ScoreboardResponse(
+                league: .mlb,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                games: [
+                    GameSummary(
+                        id: "mlb-1",
+                        status: .final,
+                        startTime: Date(timeIntervalSince1970: 1_710_000_000),
+                        displayClock: "Final",
+                        homeTeam: TeamScore(id: "NYY", name: "New York Yankees", abbreviation: "NYY", score: 5),
+                        awayTeam: TeamScore(id: "BOS", name: "Boston Red Sox", abbreviation: "BOS", score: 3)
+                    ),
+                    GameSummary(
+                        id: "mlb-2",
+                        status: .live,
+                        startTime: Date(timeIntervalSince1970: 1_710_003_600),
+                        displayClock: "Bot 7th",
+                        homeTeam: TeamScore(id: "LAD", name: "Los Angeles Dodgers", abbreviation: "LAD", score: 4),
+                        awayTeam: TeamScore(id: "SF", name: "San Francisco Giants", abbreviation: "SF", score: 2)
+                    )
+                ]
+            )
         }
     }
 

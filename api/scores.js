@@ -1,7 +1,7 @@
 import { normalizeScoreboard } from "./lib/normalize.js";
 import { fetchLeagueScoreboard } from "./lib/upstream.js";
 
-const VALID_LEAGUES = new Set(["nfl", "nba"]);
+const VALID_LEAGUES = new Set(["nfl", "nba", "mlb"]);
 const VALID_DATE = /^\d{8}$/;
 
 function json(res, statusCode, body) {
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   const date = req.query?.date == null ? undefined : String(req.query.date);
 
   if (!VALID_LEAGUES.has(league)) {
-    return json(res, 400, { error: "League must be nfl or nba." });
+    return json(res, 400, { error: "League must be nfl, nba, or mlb." });
   }
 
   if (date != null && !VALID_DATE.test(date)) {

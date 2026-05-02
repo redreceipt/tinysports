@@ -27,6 +27,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationLaunchProhibited: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
     settings:
       base:
         CODE_SIGN_STYLE: Automatic
@@ -36,6 +38,7 @@ targets:
         GENERATE_INFOPLIST_FILE: false
         INFOPLIST_FILE: TinySportsContainer/Info.plist
         SKIP_INSTALL: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
