@@ -49,11 +49,13 @@ API normalization tests:
 npm test
 ```
 
-watchOS build:
+watchOS unit tests:
 
 ```bash
-xcodebuild -scheme TinySports -destination 'generic/platform=watchOS Simulator' build
+xcodebuild test -scheme "TinySports Watch Tests" -destination 'platform=watchOS Simulator,name=Apple Watch Series 11 (46mm)'
 ```
+
+Replace the simulator name with any available Apple Watch simulator on your machine.
 
 ## TestFlight
 
