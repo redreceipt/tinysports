@@ -414,6 +414,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsWatchApp/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports.watchkitapp;
+				PRODUCT_MODULE_NAME = TinySports;
 				PRODUCT_NAME = "TinySports Watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -432,6 +433,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsWatchApp/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports.watchkitapp;
+				PRODUCT_MODULE_NAME = TinySports;
 				PRODUCT_NAME = "TinySports Watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
