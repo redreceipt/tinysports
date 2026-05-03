@@ -17,7 +17,7 @@ function currentEasternDateString(now = new Date()) {
   }).format(now).replaceAll("-", "");
 }
 
-export function cacheControlForScoreboard(scoreboard, requestedDate) {
+function cacheControlForScoreboard(scoreboard, requestedDate) {
   const games = scoreboard?.games ?? [];
 
   if (games.some((game) => game.status === "live")) {
