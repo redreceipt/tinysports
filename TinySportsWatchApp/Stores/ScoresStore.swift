@@ -8,6 +8,12 @@ final class ScoresStore: ObservableObject {
     }
 
     private static let defaultSelectedDayOffset = 0
+    private static let liveRefreshIntervalSeconds = 20
+    private static let scheduledSoonRefreshIntervalSeconds = 60
+    private static let todayRefreshIntervalSeconds = 300
+    private static let nearFutureRefreshIntervalSeconds = 900
+    private static let quietRefreshIntervalSeconds = 3_600
+    private static let scheduledSoonWindow: TimeInterval = 30 * 60
 
     @Published var selectedLeague: League {
         didSet {
@@ -70,9 +76,10 @@ final class ScoresStore: ObservableObject {
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshCurrentLeague()
+                let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? Self.quietRefreshIntervalSeconds
 
                 do {
-                    try await Task.sleep(for: .seconds(60))
+                    try await Task.sleep(for: .seconds(intervalSeconds))
                 } catch {
                     break
                 }
@@ -125,6 +132,49 @@ final class ScoresStore: ObservableObject {
     func games(for league: League, dayOffset: Int) -> [GameSummary] {
         let key = ScoreboardKey(league: league, dayOffset: dayOffset)
         return (boards[key]?.games ?? []).sorted(by: { $0.startTime < $1.startTime })
+    }
+
+    func activeRefreshIntervalSeconds(referenceDate: Date = Date()) -> Int {
+        Self.activeRefreshIntervalSeconds(
+            for: games(for: selectedLeague, dayOffset: selectedDayOffset),
+            dayOffset: selectedDayOffset,
+            referenceDate: referenceDate
+        )
+    }
+
+    static func activeRefreshIntervalSeconds(
+        for games: [GameSummary],
+        dayOffset: Int,
+        referenceDate: Date = Date()
+    ) -> Int {
+        if games.contains(where: { $0.status == .live }) {
+            return liveRefreshIntervalSeconds
+        }
+
+        if dayOffset < 0 {
+            return quietRefreshIntervalSeconds
+        }
+
+        let hasGameStartingSoon = games.contains { game in
+            let secondsUntilStart = game.startTime.timeIntervalSince(referenceDate)
+            return game.status == .scheduled
+                && secondsUntilStart >= 0
+                && secondsUntilStart <= scheduledSoonWindow
+        }
+
+        if hasGameStartingSoon {
+            return scheduledSoonRefreshIntervalSeconds
+        }
+
+        if dayOffset == 0 {
+            return todayRefreshIntervalSeconds
+        }
+
+        if dayOffset == 1 {
+            return nearFutureRefreshIntervalSeconds
+        }
+
+        return quietRefreshIntervalSeconds
     }
 
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {

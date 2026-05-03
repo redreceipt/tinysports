@@ -87,6 +87,21 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private func makeGame(
+        id: String = "game-1",
+        status: GameStatus,
+        startTime: Date = Date(timeIntervalSince1970: 1_710_003_600)
+    ) -> GameSummary {
+        GameSummary(
+            id: id,
+            status: status,
+            startTime: startTime,
+            displayClock: status == .live ? "Q3 08:21" : "",
+            homeTeam: TeamScore(id: "KC", name: "Kansas City Chiefs", abbreviation: "KC", score: 14),
+            awayTeam: TeamScore(id: "BAL", name: "Baltimore Ravens", abbreviation: "BAL", score: 10)
+        )
+    }
+
     func testScoreboardResponseDecodesISO8601Dates() throws {
         let json = """
         {
@@ -217,6 +232,44 @@ final class ScoreStoreTests: XCTestCase {
 
         XCTAssertEqual(games.count, 2)
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
+    }
+
+    func testActiveRefreshIntervalIsShortForLiveGames() {
+        let interval = ScoresStore.activeRefreshIntervalSeconds(
+            for: [makeGame(status: .live)],
+            dayOffset: 0
+        )
+
+        XCTAssertEqual(interval, 20)
+    }
+
+    func testActiveRefreshIntervalUsesModeratePollingForScheduledGamesStartingSoon() {
+        let referenceDate = Date(timeIntervalSince1970: 1_710_000_000)
+        let interval = ScoresStore.activeRefreshIntervalSeconds(
+            for: [makeGame(status: .scheduled, startTime: referenceDate.addingTimeInterval(20 * 60))],
+            dayOffset: 0,
+            referenceDate: referenceDate
+        )
+
+        XCTAssertEqual(interval, 60)
+    }
+
+    func testActiveRefreshIntervalBacksOffForFinalHistoricalGames() {
+        let interval = ScoresStore.activeRefreshIntervalSeconds(
+            for: [makeGame(status: .final)],
+            dayOffset: -1
+        )
+
+        XCTAssertEqual(interval, 3_600)
+    }
+
+    func testActiveRefreshIntervalBacksOffForEmptyFutureDays() {
+        let interval = ScoresStore.activeRefreshIntervalSeconds(
+            for: [],
+            dayOffset: 7
+        )
+
+        XCTAssertEqual(interval, 3_600)
     }
 
     func testDayOffsetIsIncludedInBoardCacheKey() async {
