@@ -78,6 +78,29 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(decoded.games.first?.awayTeam.id, "SEA")
     }
 
+    func testScheduledGameStatusTextShowsOnlyTime() {
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+
+        let game = GameSummary(
+            id: "game-1",
+            status: .scheduled,
+            startTime: formatter.date(from: "2026-02-08T23:30:00Z")!,
+            displayClock: "",
+            homeTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 0),
+            awayTeam: TeamScore(id: "SEA", name: "Seattle Seahawks", abbreviation: "SEA", score: 0)
+        )
+
+        let statusText = game.scheduledStatusText(
+            locale: Locale(identifier: "en_US_POSIX"),
+            timeZone: TimeZone(secondsFromGMT: 0)!
+        )
+
+        XCTAssertTrue(statusText.contains("11:30"))
+        XCTAssertFalse(statusText.contains("Feb"))
+        XCTAssertFalse(statusText.contains("8"))
+    }
+
     func testFavoritesPersistenceUsesLeagueBuckets() {
         let defaults = UserDefaults(suiteName: #function)!
         defaults.removePersistentDomain(forName: #function)
