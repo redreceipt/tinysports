@@ -63,7 +63,10 @@ struct RemoteScoresService: ScoresFetching {
 
         do {
             let response = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
-            logger.debug("Decoded \(response.games.count) games for \(league.rawValue, privacy: .public) on \(date, privacy: .public)")
+            let gameCount = response.games.count
+            logger.debug(
+                "Decoded \(gameCount) games for \(league.rawValue, privacy: .public) on \(date, privacy: .public)"
+            )
             return response
         } catch {
             logger.error("Score decode failed: \(String(describing: error), privacy: .public)")

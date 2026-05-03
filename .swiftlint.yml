@@ -1,0 +1,15 @@
+disabled_rules:
+  - trailing_whitespace
+  - file_length
+  - function_body_length
+  - type_body_length
+
+opt_in_rules:
+  - unused_import
+
+excluded:
+  - .deriveddata
+  - .build
+  - build
+  - SourcePackages
+  - .clang-module-cache

@@ -219,8 +219,9 @@ final class ScoresStore: ObservableObject {
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
         let currentGames = games(for: selectedLeague, dayOffset: dayOffset)
 
-        let (favoriteGames, remainingGames) = currentGames.reduce(into: ([GameSummary](), [GameSummary]())) {
-            partialResult, game in
+        let (favoriteGames, remainingGames) = currentGames.reduce(
+            into: ([GameSummary](), [GameSummary]())
+        ) { partialResult, game in
 
             if favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id) {
                 partialResult.0.append(game)
