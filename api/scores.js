@@ -3,6 +3,40 @@ import { fetchLeagueScoreboard } from "./lib/upstream.js";
 
 const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb"]);
 const VALID_DATE = /^\d{8}$/;
+const LIVE_CACHE_CONTROL = "s-maxage=15, stale-while-revalidate=15";
+const TODAY_CACHE_CONTROL = "s-maxage=120, stale-while-revalidate=300";
+const FUTURE_CACHE_CONTROL = "s-maxage=1800, stale-while-revalidate=3600";
+const HISTORICAL_CACHE_CONTROL = "s-maxage=86400, stale-while-revalidate=604800";
+
+function currentEasternDateString(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(now).replaceAll("-", "");
+}
+
+export function cacheControlForScoreboard(scoreboard, requestedDate) {
+  const games = scoreboard?.games ?? [];
+
+  if (games.some((game) => game.status === "live")) {
+    return LIVE_CACHE_CONTROL;
+  }
+
+  const today = currentEasternDateString();
+  const effectiveDate = requestedDate ?? today;
+
+  if (effectiveDate < today) {
+    return HISTORICAL_CACHE_CONTROL;
+  }
+
+  if (effectiveDate > today) {
+    return FUTURE_CACHE_CONTROL;
+  }
+
+  return TODAY_CACHE_CONTROL;
+}
 
 function json(res, statusCode, body) {
   res.statusCode = statusCode;
@@ -30,9 +64,9 @@ export default async function handler(req, res) {
     const payload = await fetchLeagueScoreboard(league, { date });
     const normalized = normalizeScoreboard(payload, league);
 
-    res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
+    res.setHeader("Cache-Control", cacheControlForScoreboard(normalized, date));
     return json(res, 200, normalized);
-  } catch (_) {
+  } catch {
     return json(res, 502, {
       error: "Unable to load scores right now."
     });

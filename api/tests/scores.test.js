@@ -11,6 +11,29 @@ async function loadFixture(name) {
   return JSON.parse(raw);
 }
 
+function currentEasternDateString(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(now).replaceAll("-", "");
+}
+
+function eventWithState(state) {
+  return {
+    id: `event-${state}`,
+    date: "2026-04-25T00:00:00Z",
+    status: {
+      type: {
+        state,
+        shortDetail: state === "post" ? "Final" : "Preview"
+      }
+    },
+    competitions: [{ competitors: [] }]
+  };
+}
+
 function createResponseRecorder() {
   return {
     headers: {},
@@ -23,6 +46,24 @@ function createResponseRecorder() {
       this.body = value;
     }
   };
+}
+
+async function runHandlerWithPayload(payload, query) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    async json() {
+      return payload;
+    }
+  });
+
+  try {
+    const response = createResponseRecorder();
+    await handler({ method: "GET", query }, response);
+    return response;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
 
 test("normalizeScoreboard maps NFL events to compact response", async () => {
@@ -72,6 +113,46 @@ test("handler rejects invalid dates", async () => {
 
   assert.equal(response.statusCode, 400);
   assert.match(response.body, /yyyymmdd/i);
+});
+
+test("handler uses a short cache header for live scoreboards", async () => {
+  const response = await runHandlerWithPayload(
+    { events: [eventWithState("in")] },
+    { league: "nfl", date: "20200101" }
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=15, stale-while-revalidate=15");
+});
+
+test("handler uses a moderate cache header for scheduled games today", async () => {
+  const response = await runHandlerWithPayload(
+    { events: [eventWithState("pre")] },
+    { league: "nba", date: currentEasternDateString() }
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=120, stale-while-revalidate=300");
+});
+
+test("handler uses a long cache header for historical final scoreboards", async () => {
+  const response = await runHandlerWithPayload(
+    { events: [eventWithState("post")] },
+    { league: "nba", date: "20200101" }
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=86400, stale-while-revalidate=604800");
+});
+
+test("handler uses a future cache header for empty future scoreboards", async () => {
+  const response = await runHandlerWithPayload(
+    { events: [] },
+    { league: "mlb", date: "29990101" }
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=1800, stale-while-revalidate=3600");
 });
 
 test("fetchLeagueScoreboard requests the current Eastern date explicitly", async () => {
