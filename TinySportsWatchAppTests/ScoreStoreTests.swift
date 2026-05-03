@@ -43,6 +43,27 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private actor CountingScoresService: ScoresFetching {
+        private(set) var calls: [(league: League, dayOffset: Int)] = []
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            calls.append((league, dayOffset))
+            return ScoreboardResponse(
+                league: league,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                games: []
+            )
+        }
+
+        func count(for league: League, dayOffset: Int) -> Int {
+            calls.filter { $0.league == league && $0.dayOffset == dayOffset }.count
+        }
+
+        func totalCount(for league: League) -> Int {
+            calls.filter { $0.league == league }.count
+        }
+    }
+
     private func makeIsolatedDefaults(testName: String = #function) -> UserDefaults {
         let defaults = UserDefaults(suiteName: testName)!
         defaults.removePersistentDomain(forName: testName)
@@ -278,6 +299,31 @@ final class ScoreStoreTests: XCTestCase {
         await refreshTask.value
 
         XCTAssertFalse(store.isLoading)
+    }
+
+    func testChangingLeaguesFromNonDefaultDayDoesNotDoubleFetchDefaultDay() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        store.selectedDayOffset = 4
+        store.selectedLeague = .nba
+
+        await waitUntil("Expected selected day reset after league change") {
+            store.selectedDayOffset == 0
+        }
+
+        let deadline = ContinuousClock.now + .milliseconds(500)
+        while await service.totalCount(for: .nba) < store.availableDayOffsets.count {
+            if ContinuousClock.now >= deadline {
+                XCTFail("Expected one fetch for each visible NBA day")
+                return
+            }
+
+            await Task.yield()
+        }
+
+        let defaultDayFetchCount = await service.count(for: .nba, dayOffset: 0)
+        XCTAssertEqual(defaultDayFetchCount, 1)
     }
 
     func testScoreboardDateStringUsesEasternCalendar() {

@@ -14,7 +14,9 @@ final class ScoresStore: ObservableObject {
             guard oldValue != selectedLeague else { return }
 
             userDefaults.set(selectedLeague.rawValue, forKey: Self.selectedLeagueKey)
+            suppressSelectedDayRefresh = true
             selectedDayOffset = Self.defaultSelectedDayOffset
+            suppressSelectedDayRefresh = false
 
             Task {
                 await refreshVisibleRange(showSpinnerForSelectedDay: true)
@@ -26,9 +28,14 @@ final class ScoresStore: ObservableObject {
     @Published var selectedDayOffset = defaultSelectedDayOffset {
         didSet {
             guard oldValue != selectedDayOffset else { return }
+            guard !suppressSelectedDayRefresh else { return }
+
+            let selectedLeague = selectedLeague
+            let selectedDayOffset = selectedDayOffset
+            let needsSpinner = games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty
 
             Task {
-                await refreshCurrentLeague()
+                await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
             }
         }
     }
@@ -39,6 +46,7 @@ final class ScoresStore: ObservableObject {
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
     private var refreshTask: Task<Void, Never>?
+    private var suppressSelectedDayRefresh = false
 
     private static let selectedLeagueKey = "scores.selectedLeague"
 
