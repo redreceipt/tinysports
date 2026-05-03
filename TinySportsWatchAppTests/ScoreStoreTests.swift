@@ -114,6 +114,18 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertFalse(store.isFavorite(teamID: "LAL", in: .nfl))
     }
 
+    func testSelectedLeaguePersistsAcrossStoreInstances() {
+        let defaults = UserDefaults(suiteName: #function)!
+        defaults.removePersistentDomain(forName: #function)
+
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        store.selectedLeague = .mlb
+
+        let reloadedStore = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+
+        XCTAssertEqual(reloadedStore.selectedLeague, .mlb)
+    }
+
     func testFavoritesFilterReturnsOnlyFavoriteGames() async {
         let store = ScoresStore(service: PreviewScoresService())
         store.filter = .favorites
