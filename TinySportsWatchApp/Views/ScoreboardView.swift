@@ -26,14 +26,7 @@ struct ScoreboardView: View {
         }
         .sheet(isPresented: $showingOptions) {
             NavigationStack {
-                ScoreboardOptionsView(
-                    scoresStore: scoresStore,
-                    refresh: {
-                        Task {
-                            await scoresStore.refreshVisibleRange()
-                        }
-                    }
-                )
+                ScoreboardOptionsView(scoresStore: scoresStore)
             }
         }
         .task {
@@ -134,8 +127,6 @@ private struct GameRowView: View {
 
 private struct ScoreboardOptionsView: View {
     @ObservedObject var scoresStore: ScoresStore
-    let refresh: () -> Void
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         List {
@@ -158,19 +149,6 @@ private struct ScoreboardOptionsView: View {
                     ) {
                         scoresStore.filter = filter
                     }
-                }
-            }
-
-            Section {
-                Button("Refresh Now", action: refresh)
-            }
-        }
-        .navigationTitle("View")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done") {
-                    dismiss()
                 }
             }
         }
