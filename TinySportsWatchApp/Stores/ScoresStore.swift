@@ -142,9 +142,9 @@ final class ScoresStore: ObservableObject {
 
         switch filter {
         case .all:
-            return "No games \(dayDescription)."
+            return "No games \(dayDescription)"
         case .favorites:
-            return "No favorite games \(dayDescription)."
+            return "No favorite games \(dayDescription)"
         }
     }
 

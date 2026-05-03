@@ -8,9 +8,7 @@ struct ScoreboardView: View {
     var body: some View {
         TabView(selection: $scoresStore.selectedDayOffset) {
             ForEach(scoresStore.availableDayOffsets, id: \.self) { dayOffset in
-                List {
-                    dayContent(for: dayOffset)
-                }
+                dayContent(for: dayOffset)
                 .tag(dayOffset)
             }
         }
@@ -49,39 +47,32 @@ struct ScoreboardView: View {
         let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset)
 
         if scoresStore.isLoading, dayOffset == scoresStore.selectedDayOffset, games.isEmpty {
-            Section {
-                HStack {
-                    Spacer()
-                    ProgressView("Loading scores")
-                    Spacer()
-                }
+            VStack {
+                ProgressView("Loading scores")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let errorMessage = scoresStore.errorMessage,
                   dayOffset == scoresStore.selectedDayOffset,
                   games.isEmpty {
-            Section {
-                ContentUnavailableView {
-                    Label("Scores Unavailable", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(errorMessage)
-                } actions: {
-                    Button("Try Again") {
-                        Task {
-                            await scoresStore.refreshCurrentLeague()
-                        }
+            ContentUnavailableView {
+                Label("Scores Unavailable", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Try Again") {
+                    Task {
+                        await scoresStore.refreshCurrentLeague()
                     }
                 }
             }
         } else if games.isEmpty {
-            Section {
-                ContentUnavailableView(
-                    "No Games",
-                    systemImage: "sportscourt",
-                    description: Text(scoresStore.emptyMessage(for: dayOffset))
-                )
-            }
+            Text(scoresStore.emptyMessage(for: dayOffset))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            Section {
+            List {
                 rows(games: games, favorites: favorites)
             }
         }
