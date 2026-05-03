@@ -83,12 +83,27 @@ struct GameSummary: Codable, Hashable, Identifiable {
     var statusText: String {
         switch status {
         case .scheduled:
-            return startTime.formatted(date: .abbreviated, time: .shortened)
+            return scheduledStatusText()
         case .live:
             return displayClock.isEmpty ? status.label : displayClock
         case .final:
             return "Final"
         }
+    }
+
+    func scheduledStatusText(
+        locale: Locale = .autoupdatingCurrent,
+        timeZone: TimeZone = .autoupdatingCurrent
+    ) -> String {
+        startTime.formatted(
+            Date.FormatStyle(
+                date: .omitted,
+                time: .shortened,
+                locale: locale,
+                calendar: .autoupdatingCurrent,
+                timeZone: timeZone
+            )
+        )
     }
 }
 
