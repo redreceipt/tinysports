@@ -220,6 +220,13 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertFalse(store.isFavorite(teamID: "LAL", in: .nfl))
     }
 
+    func testTeamCatalogFiltersByNameAndAbbreviation() {
+        XCTAssertEqual(TeamCatalog.teams(for: .nfl, matching: "patriots").map(\.id), ["NE"])
+        XCTAssertEqual(TeamCatalog.teams(for: .nfl, matching: "buf").map(\.id), ["BUF"])
+        XCTAssertEqual(TeamCatalog.teams(for: .nba, matching: "  lakers  ").map(\.id), ["LAL"])
+        XCTAssertTrue(TeamCatalog.teams(for: .mlb, matching: "not-a-team").isEmpty)
+    }
+
     func testSelectedLeaguePersistsAcrossStoreInstances() {
         let defaults = makeIsolatedDefaults()
 
