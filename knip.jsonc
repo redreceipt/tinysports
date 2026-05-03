@@ -1,0 +1,4 @@
+{
+  "$schema": "https://unpkg.com/knip@5.0.0/schema.json",
+  "ignore": ["api/lib/upstream.js", "eslint.config.js"]
+}
