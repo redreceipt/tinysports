@@ -21,6 +21,20 @@ enum TeamCatalog {
         }
     }
 
+    static func teams(for league: League, matching searchText: String) -> [TeamOption] {
+        let teams = teams(for: league)
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !query.isEmpty else {
+            return teams
+        }
+
+        return teams.filter { team in
+            team.name.localizedCaseInsensitiveContains(query) ||
+                team.id.localizedCaseInsensitiveContains(query)
+        }
+    }
+
     private static let nflTeams: [TeamOption] = [
         .init(id: "ARI", name: "Arizona Cardinals"),
         .init(id: "ATL", name: "Atlanta Falcons"),
