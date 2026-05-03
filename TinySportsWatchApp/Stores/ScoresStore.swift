@@ -8,6 +8,12 @@ final class ScoresStore: ObservableObject {
     }
 
     private static let defaultSelectedDayOffset = 0
+    private static let liveRefreshIntervalSeconds = 20
+    private static let scheduledSoonRefreshIntervalSeconds = 60
+    private static let todayRefreshIntervalSeconds = 300
+    private static let nearFutureRefreshIntervalSeconds = 900
+    private static let quietRefreshIntervalSeconds = 3_600
+    private static let scheduledSoonWindow: TimeInterval = 30 * 60
 
     @Published var selectedLeague: League {
         didSet {
@@ -20,6 +26,7 @@ final class ScoresStore: ObservableObject {
 
             Task {
                 await refreshVisibleRange(showSpinnerForSelectedDay: true)
+                restartActiveRefreshLoopAfterSelectionChange()
             }
         }
     }
@@ -35,6 +42,7 @@ final class ScoresStore: ObservableObject {
 
             Task {
                 await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
+                restartActiveRefreshLoopAfterSelectionChange()
             }
         }
     }
@@ -45,6 +53,7 @@ final class ScoresStore: ObservableObject {
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
     private var refreshTask: Task<Void, Never>?
+    private var isActive = false
     private var suppressSelectedDayRefresh = false
 
     private static let selectedLeagueKey = "scores.selectedLeague"
@@ -60,22 +69,43 @@ final class ScoresStore: ObservableObject {
     }
 
     func setActive(_ isActive: Bool) {
-        refreshTask?.cancel()
+        self.isActive = isActive
 
         guard isActive else {
+            refreshTask?.cancel()
             refreshTask = nil
             return
         }
 
+        startActiveRefreshLoop(refreshImmediately: true)
+    }
+
+    private func restartActiveRefreshLoopAfterSelectionChange() {
+        guard isActive else { return }
+
+        startActiveRefreshLoop(refreshImmediately: false)
+    }
+
+    private func startActiveRefreshLoop(refreshImmediately: Bool) {
+        refreshTask?.cancel()
+
         refreshTask = Task { [weak self] in
+            var shouldRefresh = refreshImmediately
+
             while !Task.isCancelled {
-                await self?.refreshCurrentLeague()
+                if shouldRefresh {
+                    await self?.refreshCurrentLeague()
+                }
+
+                let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? Self.quietRefreshIntervalSeconds
 
                 do {
-                    try await Task.sleep(for: .seconds(60))
+                    try await Task.sleep(for: .seconds(intervalSeconds))
                 } catch {
                     break
                 }
+
+                shouldRefresh = true
             }
         }
     }
@@ -112,7 +142,7 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
         } catch {
-            if dayOffset == selectedDayOffset {
+            if !Self.isCancellation(error), dayOffset == selectedDayOffset {
                 errorMessage = error.localizedDescription
             }
         }
@@ -122,9 +152,68 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+
+        if let urlError = error as? URLError {
+            return urlError.code == .cancelled
+        }
+
+        if case ScoresServiceError.connectivity(let urlError) = error {
+            return urlError.code == .cancelled
+        }
+
+        return false
+    }
+
     func games(for league: League, dayOffset: Int) -> [GameSummary] {
         let key = ScoreboardKey(league: league, dayOffset: dayOffset)
         return (boards[key]?.games ?? []).sorted(by: { $0.startTime < $1.startTime })
+    }
+
+    func activeRefreshIntervalSeconds(referenceDate: Date = Date()) -> Int {
+        Self.activeRefreshIntervalSeconds(
+            for: games(for: selectedLeague, dayOffset: selectedDayOffset),
+            dayOffset: selectedDayOffset,
+            referenceDate: referenceDate
+        )
+    }
+
+    static func activeRefreshIntervalSeconds(
+        for games: [GameSummary],
+        dayOffset: Int,
+        referenceDate: Date = Date()
+    ) -> Int {
+        if games.contains(where: { $0.status == .live }) {
+            return liveRefreshIntervalSeconds
+        }
+
+        if dayOffset < 0 {
+            return quietRefreshIntervalSeconds
+        }
+
+        let hasGameStartingSoon = games.contains { game in
+            let secondsUntilStart = game.startTime.timeIntervalSince(referenceDate)
+            return game.status == .scheduled
+                && secondsUntilStart >= 0
+                && secondsUntilStart <= scheduledSoonWindow
+        }
+
+        if hasGameStartingSoon {
+            return scheduledSoonRefreshIntervalSeconds
+        }
+
+        if dayOffset == 0 {
+            return todayRefreshIntervalSeconds
+        }
+
+        if dayOffset == 1 {
+            return nearFutureRefreshIntervalSeconds
+        }
+
+        return quietRefreshIntervalSeconds
     }
 
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
