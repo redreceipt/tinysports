@@ -208,15 +208,14 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(reloadedStore.selectedLeague, .mlb)
     }
 
-    func testFavoritesFilterReturnsOnlyFavoriteGames() async {
+    func testDisplayedGamesShowsFavoritesFirst() async {
         let store = ScoresStore(service: PreviewScoresService(), userDefaults: makeIsolatedDefaults())
-        store.filter = .favorites
 
         await store.refreshCurrentLeague()
 
         let games = store.displayedGames(for: ["BUF"], dayOffset: 0)
 
-        XCTAssertEqual(games.count, 1)
+        XCTAssertEqual(games.count, 2)
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
     }
 
