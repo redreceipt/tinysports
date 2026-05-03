@@ -15,10 +15,55 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private actor BlockingScoresService: ScoresFetching {
+        let selectedDayOffset: Int
+        let response: ScoreboardResponse
+        private var selectedDayContinuation: CheckedContinuation<Void, Never>?
+
+        init(selectedDayOffset: Int, response: ScoreboardResponse) {
+            self.selectedDayOffset = selectedDayOffset
+            self.response = response
+        }
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            guard dayOffset == selectedDayOffset else {
+                return ScoreboardResponse(league: league, updatedAt: response.updatedAt, games: [])
+            }
+
+            await withCheckedContinuation { continuation in
+                selectedDayContinuation = continuation
+            }
+
+            return response
+        }
+
+        func releaseSelectedDay() {
+            selectedDayContinuation?.resume()
+            selectedDayContinuation = nil
+        }
+    }
+
     private func makeIsolatedDefaults(testName: String = #function) -> UserDefaults {
         let defaults = UserDefaults(suiteName: testName)!
         defaults.removePersistentDomain(forName: testName)
         return defaults
+    }
+
+    private func waitUntil(
+        _ message: String = "Timed out waiting for condition",
+        timeoutNanoseconds: UInt64 = 500_000_000,
+        condition: @escaping @MainActor () -> Bool
+    ) async {
+        let deadline = ContinuousClock.now + .nanoseconds(Int64(timeoutNanoseconds))
+
+        while !condition() {
+            if ContinuousClock.now >= deadline {
+                XCTFail(message)
+                return
+            }
+
+            await Task.yield()
+        }
     }
 
     func testScoreboardResponseDecodesISO8601Dates() throws {
@@ -198,6 +243,41 @@ final class ScoreStoreTests: XCTestCase {
         await store.refreshVisibleRange()
 
         XCTAssertEqual(store.selectedDayOffset, 4)
+    }
+
+    func testRefreshVisibleRangeCanShowSpinnerForSelectedDay() async {
+        let service = BlockingScoresService(
+            selectedDayOffset: 0,
+            response: ScoreboardResponse(
+                league: .nfl,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                games: [
+                    GameSummary(
+                        id: "game-1",
+                        status: .scheduled,
+                        startTime: Date(timeIntervalSince1970: 1_710_003_600),
+                        displayClock: "",
+                        homeTeam: TeamScore(id: "KC", name: "Kansas City Chiefs", abbreviation: "KC", score: 0),
+                        awayTeam: TeamScore(id: "BAL", name: "Baltimore Ravens", abbreviation: "BAL", score: 0)
+                    )
+                ]
+            )
+        )
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        let refreshTask = Task {
+            await store.refreshVisibleRange(showSpinnerForSelectedDay: true)
+        }
+
+        await waitUntil("Expected loading state for the selected day") {
+            store.isLoading
+        }
+        XCTAssertTrue(store.isLoading)
+
+        await service.releaseSelectedDay()
+        await refreshTask.value
+
+        XCTAssertFalse(store.isLoading)
     }
 
     func testScoreboardDateStringUsesEasternCalendar() {

@@ -17,7 +17,7 @@ final class ScoresStore: ObservableObject {
             selectedDayOffset = Self.defaultSelectedDayOffset
 
             Task {
-                await refreshVisibleRange()
+                await refreshVisibleRange(showSpinnerForSelectedDay: true)
             }
         }
     }
@@ -78,11 +78,15 @@ final class ScoresStore: ObservableObject {
         await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
     }
 
-    func refreshVisibleRange() async {
+    func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
+        let selectedLeague = selectedLeague
+        let selectedDayOffset = selectedDayOffset
+
         await withTaskGroup(of: Void.self) { group in
             for dayOffset in availableDayOffsets {
                 group.addTask { [weak self] in
-                    await self?.refresh(league: self?.selectedLeague ?? .nfl, dayOffset: dayOffset)
+                    let showSpinner = showSpinnerForSelectedDay && dayOffset == selectedDayOffset
+                    await self?.refresh(league: selectedLeague, dayOffset: dayOffset, showSpinner: showSpinner)
                 }
             }
         }
