@@ -9,7 +9,6 @@
   },
   "version": "1.0.0",
   "description": "TinySports is a standalone Apple Watch MVP for live sports scores.",
-  "main": "index.js",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/redreceipt/tinysports.git"
