@@ -1,0 +1,14 @@
+disabled_rules:
+  - trailing_whitespace
+
+opt_in_rules:
+  - unused_code
+  - unused_import
+  - dead_code
+
+excluded:
+  - .deriveddata
+  - .build
+  - build
+  - SourcePackages
+  - .clang-module-cache

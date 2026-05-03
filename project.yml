@@ -97,6 +97,14 @@ targets:
       - path: TinySportsWatchApp/Stores
       - path: TinySportsWatchApp/Support
       - path: TinySportsWatchApp/Views
+    preBuildScripts:
+      - name: SwiftLint
+        script: |
+          if which swiftlint > /dev/null; then
+            swiftlint
+          else
+            echo "warning: SwiftLint not installed, skipping..."
+          fi
   TinySportsTests:
     type: bundle.unit-test
     platform: watchOS

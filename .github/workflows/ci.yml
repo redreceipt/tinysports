@@ -49,3 +49,12 @@ jobs:
           echo "id=${simulator_id}" >> "$GITHUB_OUTPUT"
       - name: Run watchOS unit tests
         run: xcodebuild test -scheme "TinySports Watch Tests" -destination "platform=watchOS Simulator,id=${{ steps.simulator.outputs.id }}"
+
+  swiftlint:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SwiftLint
+        run: brew install swiftlint
+      - name: Run SwiftLint
+        run: swiftlint
