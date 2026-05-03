@@ -32,7 +32,7 @@ export default async function handler(req, res) {
 
     res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
     return json(res, 200, normalized);
-  } catch (error) {
+  } catch (_) {
     return json(res, 502, {
       error: "Unable to load scores right now."
     });
