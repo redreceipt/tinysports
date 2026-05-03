@@ -141,16 +141,6 @@ private struct ScoreboardOptionsView: View {
                 }
             }
 
-            Section("Show") {
-                ForEach(ScoreFilter.allCases) { filter in
-                    optionRow(
-                        title: filter.title,
-                        isSelected: scoresStore.filter == filter
-                    ) {
-                        scoresStore.filter = filter
-                    }
-                }
-            }
         }
     }
 

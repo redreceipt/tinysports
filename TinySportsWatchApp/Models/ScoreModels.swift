@@ -32,22 +32,6 @@ enum League: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-enum ScoreFilter: String, CaseIterable, Identifiable {
-    case all
-    case favorites
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .all:
-            return "All"
-        case .favorites:
-            return "Favorites"
-        }
-    }
-}
-
 enum GameStatus: String, Codable {
     case scheduled
     case live

@@ -24,7 +24,6 @@ final class ScoresStore: ObservableObject {
         }
     }
 
-    @Published var filter: ScoreFilter = .all
     @Published var selectedDayOffset = defaultSelectedDayOffset {
         didSet {
             guard oldValue != selectedDayOffset else { return }
@@ -131,13 +130,17 @@ final class ScoresStore: ObservableObject {
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
         let currentGames = games(for: selectedLeague, dayOffset: dayOffset)
 
-        guard filter == .all else {
-            return currentGames.filter { game in
-                favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
+        let (favoriteGames, remainingGames) = currentGames.reduce(into: ([GameSummary](), [GameSummary]())) {
+            partialResult, game in
+
+            if favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id) {
+                partialResult.0.append(game)
+            } else {
+                partialResult.1.append(game)
             }
         }
 
-        return currentGames
+        return favoriteGames + remainingGames
     }
 
     func title(for dayOffset: Int) -> String {
@@ -166,12 +169,7 @@ final class ScoresStore: ObservableObject {
             dayDescription = dayLabel(for: dayOffset)
         }
 
-        switch filter {
-        case .all:
-            return "No games \(dayDescription)"
-        case .favorites:
-            return "No favorite games \(dayDescription)"
-        }
+        return "No games \(dayDescription)"
     }
 
     var availableDayOffsets: [Int] {
