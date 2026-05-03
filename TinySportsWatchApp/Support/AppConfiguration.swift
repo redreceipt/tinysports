@@ -24,10 +24,8 @@ enum AppConfiguration {
         components.scheme = scheme
         components.host = host
 
-        if
-            let rawPort = Bundle.main.object(forInfoDictionaryKey: "ScoresAPIPort") as? String,
-            let port = Int(rawPort)
-        {
+        if let rawPort = Bundle.main.object(forInfoDictionaryKey: "ScoresAPIPort") as? String,
+           let port = Int(rawPort) {
             components.port = port
         }
 
