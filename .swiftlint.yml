@@ -1,8 +1,7 @@
 disabled_rules:
   - trailing_whitespace
 
-analyzer_rules:
-  - unused_declaration
+opt_in_rules:
   - unused_import
 
 excluded:
