@@ -62,6 +62,7 @@ struct RemoteScoresService: ScoresFetching {
         }
 
         do {
+            let response = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
             let gameCount = response.games.count
             logger.debug(
                 "Decoded \(gameCount) games for \(league.rawValue, privacy: .public) on \(date, privacy: .public)"
