@@ -5,6 +5,8 @@ final class FavoritesStore: ObservableObject {
     @Published private(set) var nflFavorites: Set<String>
     @Published private(set) var nbaFavorites: Set<String>
     @Published private(set) var mlbFavorites: Set<String>
+    @Published private(set) var cfbFavorites: Set<String>
+    @Published private(set) var cbbFavorites: Set<String>
 
     private let userDefaults: UserDefaults
 
@@ -13,6 +15,8 @@ final class FavoritesStore: ObservableObject {
         nflFavorites = FavoritesStore.loadFavorites(forKey: "favorites.nfl", userDefaults: userDefaults)
         nbaFavorites = FavoritesStore.loadFavorites(forKey: "favorites.nba", userDefaults: userDefaults)
         mlbFavorites = FavoritesStore.loadFavorites(forKey: "favorites.mlb", userDefaults: userDefaults)
+        cfbFavorites = FavoritesStore.loadFavorites(forKey: "favorites.cfb", userDefaults: userDefaults)
+        cbbFavorites = FavoritesStore.loadFavorites(forKey: "favorites.cbb", userDefaults: userDefaults)
     }
 
     func favorites(for league: League) -> Set<String> {
@@ -23,6 +27,10 @@ final class FavoritesStore: ObservableObject {
             return nbaFavorites
         case .mlb:
             return mlbFavorites
+        case .cfb:
+            return cfbFavorites
+        case .cbb:
+            return cbbFavorites
         }
     }
 
@@ -59,6 +67,12 @@ final class FavoritesStore: ObservableObject {
         case .mlb:
             mlbFavorites = favorites
             userDefaults.set(sortedFavorites, forKey: "favorites.mlb")
+        case .cfb:
+            cfbFavorites = favorites
+            userDefaults.set(sortedFavorites, forKey: "favorites.cfb")
+        case .cbb:
+            cbbFavorites = favorites
+            userDefaults.set(sortedFavorites, forKey: "favorites.cbb")
         }
     }
 

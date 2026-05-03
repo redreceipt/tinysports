@@ -42,6 +42,18 @@ enum MockData {
                     )
                 ]
             )
+        case .cfb:
+            return ScoreboardResponse(
+                league: .cfb,
+                updatedAt: updatedAt,
+                games: cfbGames(for: dayOffset, on: baseDate, calendar: calendar)
+            )
+        case .cbb:
+            return ScoreboardResponse(
+                league: .cbb,
+                updatedAt: updatedAt,
+                games: cbbGames(for: dayOffset, on: baseDate, calendar: calendar)
+            )
         }
     }
 
@@ -134,6 +146,102 @@ enum MockData {
                     displayClock: "",
                     homeTeam: TeamScore(id: "MIA", name: "Miami Heat", abbreviation: "MIA", score: 0),
                     awayTeam: TeamScore(id: "MIL", name: "Milwaukee Bucks", abbreviation: "MIL", score: 0)
+                )
+            ]
+        default:
+            return []
+        }
+    }
+
+    private static func cfbGames(for dayOffset: Int, on baseDate: Date, calendar: Calendar) -> [GameSummary] {
+        switch dayOffset {
+        case -1:
+            return [
+                GameSummary(
+                    id: "cfb-yesterday-1",
+                    status: .final,
+                    startTime: gameDate(hour: 19, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "Final",
+                    homeTeam: TeamScore(id: "BAMA", name: "Alabama", abbreviation: "BAMA", score: 31),
+                    awayTeam: TeamScore(id: "UGA", name: "Georgia", abbreviation: "UGA", score: 17)
+                )
+            ]
+        case 0:
+            return [
+                GameSummary(
+                    id: "cfb-today-1",
+                    status: .live,
+                    startTime: gameDate(hour: 15, minute: 30, on: baseDate, calendar: calendar),
+                    displayClock: "Q3 04:22",
+                    homeTeam: TeamScore(id: "TEXAS", name: "Texas", abbreviation: "TEXAS", score: 21),
+                    awayTeam: TeamScore(id: "OKLA", name: "Oklahoma", abbreviation: "OKLA", score: 17)
+                ),
+                GameSummary(
+                    id: "cfb-today-2",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 20, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "MICH", name: "Michigan", abbreviation: "MICH", score: 0),
+                    awayTeam: TeamScore(id: "OHIO", name: "Ohio State", abbreviation: "OHIO", score: 0)
+                )
+            ]
+        case 1, 3, 6:
+            return [
+                GameSummary(
+                    id: "cfb-upcoming-\(dayOffset)-1",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 12, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "LSU", name: "LSU", abbreviation: "LSU", score: 0),
+                    awayTeam: TeamScore(id: "AUB", name: "Auburn", abbreviation: "AUB", score: 0)
+                )
+            ]
+        default:
+            return []
+        }
+    }
+
+    private static func cbbGames(for dayOffset: Int, on baseDate: Date, calendar: Calendar) -> [GameSummary] {
+        switch dayOffset {
+        case -1:
+            return [
+                GameSummary(
+                    id: "cbb-yesterday-1",
+                    status: .final,
+                    startTime: gameDate(hour: 14, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "Final",
+                    homeTeam: TeamScore(id: "DUKE", name: "Duke", abbreviation: "DUKE", score: 72),
+                    awayTeam: TeamScore(id: "UNC", name: "UNC", abbreviation: "UNC", score: 65)
+                )
+            ]
+        case 0:
+            return [
+                GameSummary(
+                    id: "cbb-today-1",
+                    status: .live,
+                    startTime: gameDate(hour: 15, minute: 30, on: baseDate, calendar: calendar),
+                    displayClock: "H1 08:12",
+                    homeTeam: TeamScore(id: "KU", name: "Kansas", abbreviation: "KU", score: 28),
+                    awayTeam: TeamScore(id: "Baylor", name: "Baylor", abbreviation: "Baylor", score: 24)
+                ),
+                GameSummary(
+                    id: "cbb-today-2",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 20, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "UConn", name: "UConn", abbreviation: "UConn", score: 0),
+                    awayTeam: TeamScore(id: "VILL", name: "Villanova", abbreviation: "VILL", score: 0)
+                )
+            ]
+        case 1, 3, 6:
+            return [
+                GameSummary(
+                    id: "cbb-upcoming-\(dayOffset)-1",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 12, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "ZU", name: "Gonzaga", abbreviation: "ZU", score: 0),
+                    awayTeam: TeamScore(id: "SYR", name: "Syracuse", abbreviation: "SYR", score: 0)
                 )
             ]
         default:

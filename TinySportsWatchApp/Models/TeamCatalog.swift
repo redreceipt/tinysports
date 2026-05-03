@@ -14,6 +14,10 @@ enum TeamCatalog {
             return nbaTeams
         case .mlb:
             return mlbTeams
+        case .cfb:
+            return cfbTeams
+        case .cbb:
+            return cbbTeams
         }
     }
 
@@ -116,5 +120,96 @@ enum TeamCatalog {
         .init(id: "TEX", name: "Texas Rangers"),
         .init(id: "TOR", name: "Toronto Blue Jays"),
         .init(id: "WSH", name: "Washington Nationals")
+    ]
+
+    private static let cfbTeams: [TeamOption] = [
+        .init(id: "BAMA", name: "Alabama"),
+        .init(id: "ARK", name: "Arkansas"),
+        .init(id: "AUB", name: "Auburn"),
+        .init(id: "BC", name: "Boston College"),
+        .init(id: "CLEM", name: "Clemson"),
+        .init(id: "DUKE", name: "Duke"),
+        .init(id: "FLA", name: "Florida"),
+        .init(id: "FSU", name: "Florida State"),
+        .init(id: "UGA", name: "Georgia"),
+        .init(id: "UCLA", name: "UCLA"),
+        .init(id: "HOU", name: "Houston"),
+        .init(id: "ILL", name: "Illinois"),
+        .init(id: "IND", name: "Indiana"),
+        .init(id: "IOWA", name: "Iowa"),
+        .init(id: "KSU", name: "Kansas State"),
+        .init(id: "UK", name: "Kentucky"),
+        .init(id: "LSU", name: "LSU"),
+        .init(id: "LOU", name: "Louisville"),
+        .init(id: "MD", name: "Maryland"),
+        .init(id: "MICH", name: "Michigan"),
+        .init(id: "MSU", name: "Michigan State"),
+        .init(id: "MISS", name: "Ole Miss"),
+        .init(id: "NEB", name: "Nebraska"),
+        .init(id: "NU", name: "Northwestern"),
+        .init(id: "ND", name: "Notre Dame"),
+        .init(id: "OSU", name: "Ohio State"),
+        .init(id: "OKLA", name: "Oklahoma"),
+        .init(id: "ORE", name: "Oregon"),
+        .init(id: "PSU", name: "Penn State"),
+        .init(id: "PUR", name: "Purdue"),
+        .init(id: "SC", name: "South Carolina"),
+        .init(id: "STAN", name: "Stanford"),
+        .init(id: "SYR", name: "Syracuse"),
+        .init(id: "TENN", name: "Tennessee"),
+        .init(id: "TEX", name: "Texas"),
+        .init(id: "TTU", name: "Texas Tech"),
+        .init(id: "USC", name: "USC"),
+        .init(id: "UTAH", name: "Utah"),
+        .init(id: "VA", name: "Virginia"),
+        .init(id: "VT", name: "Virginia Tech"),
+        .init(id: "WASH", name: "Washington"),
+        .init(id: "WIS", name: "Wisconsin")
+    ]
+
+    private static let cbbTeams: [TeamOption] = [
+        .init(id: "BAMA", name: "Alabama"),
+        .init(id: "ARK", name: "Arkansas"),
+        .init(id: "AZ", name: "Arizona"),
+        .init(id: "BU", name: "Baylor"),
+        .init(id: "BYU", name: "BYU"),
+        .init(id: "CONN", name: "UConn"),
+        .init(id: "DUKE", name: "Duke"),
+        .init(id: "FSU", name: "Florida State"),
+        .init(id: "ZU", name: "Gonzaga"),
+        .init(id: "HOU", name: "Houston"),
+        .init(id: "ILL", name: "Illinois"),
+        .init(id: "IND", name: "Indiana"),
+        .init(id: "IOWA", name: "Iowa"),
+        .init(id: "KSU", name: "Kansas State"),
+        .init(id: "UK", name: "Kentucky"),
+        .init(id: "KU", name: "Kansas"),
+        .init(id: "UNC", name: "UNC"),
+        .init(id: "LUC", name: "Loyola Chicago"),
+        .init(id: "MEM", name: "Memphis"),
+        .init(id: "MICH", name: "Michigan"),
+        .init(id: "MSU", name: "Michigan State"),
+        .init(id: "MUR", name: "Murray State"),
+        .init(id: "ND", name: "Notre Dame"),
+        .init(id: "OSU", name: "Ohio State"),
+        .init(id: "OKLA", name: "Oklahoma"),
+        .init(id: "ORE", name: "Oregon"),
+        .init(id: "SPU", name: "Saint Peter's"),
+        .init(id: "PSU", name: "Penn State"),
+        .init(id: "PUR", name: "Purdue"),
+        .init(id: "SC", name: "South Carolina"),
+        .init(id: "STAN", name: "Stanford"),
+        .init(id: "SYR", name: "Syracuse"),
+        .init(id: "TENN", name: "Tennessee"),
+        .init(id: "TEX", name: "Texas"),
+        .init(id: "TAMU", name: "Texas A&M"),
+        .init(id: "USC", name: "USC"),
+        .init(id: "UTAH", name: "Utah"),
+        .init(id: "UVA", name: "Virginia"),
+        .init(id: "Nova", name: "Villanova"),
+        .init(id: "VT", name: "Virginia Tech"),
+        .init(id: "WASH", name: "Washington"),
+        .init(id: "WIS", name: "Wisconsin"),
+        .init(id: "XAV", name: "Xavier")
     ]
 }
