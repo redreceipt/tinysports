@@ -114,11 +114,6 @@ final class ScoresStore: ObservableObject {
         return currentGames
     }
 
-    func lastUpdated(for league: League, dayOffset: Int) -> String? {
-        let key = ScoreboardKey(league: league, dayOffset: dayOffset)
-        return boards[key]?.updatedAt.formatted(date: .omitted, time: .shortened)
-    }
-
     func title(for dayOffset: Int) -> String {
         switch dayOffset {
         case -1:

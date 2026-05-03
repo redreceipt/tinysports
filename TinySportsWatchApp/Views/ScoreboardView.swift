@@ -83,10 +83,6 @@ struct ScoreboardView: View {
         } else {
             Section {
                 rows(games: games, favorites: favorites)
-            } footer: {
-                if let lastUpdated = scoresStore.lastUpdated(for: scoresStore.selectedLeague, dayOffset: dayOffset) {
-                    Text("Updated \(lastUpdated)")
-                }
             }
         }
     }
