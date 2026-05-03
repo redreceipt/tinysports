@@ -3,7 +3,6 @@ import SwiftUI
 struct ScoreboardView: View {
     @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
-    @State private var showingOptions = false
 
     var body: some View {
         TabView(selection: $scoresStore.selectedDayOffset) {
@@ -16,17 +15,12 @@ struct ScoreboardView: View {
         .navigationTitle(scoresStore.title(for: scoresStore.selectedDayOffset))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingOptions = true
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    ScoreboardMenuView(scoresStore: scoresStore)
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "line.3.horizontal")
                 }
-            }
-        }
-        .sheet(isPresented: $showingOptions) {
-            NavigationStack {
-                ScoreboardOptionsView(scoresStore: scoresStore)
             }
         }
         .task {
@@ -125,14 +119,14 @@ private struct GameRowView: View {
     }
 }
 
-private struct ScoreboardOptionsView: View {
+private struct ScoreboardMenuView: View {
     @ObservedObject var scoresStore: ScoresStore
 
     var body: some View {
         List {
             Section("League") {
                 ForEach(League.allCases) { league in
-                    optionRow(
+                    menuRow(
                         title: league.title,
                         isSelected: scoresStore.selectedLeague == league
                     ) {
@@ -144,7 +138,7 @@ private struct ScoreboardOptionsView: View {
         }
     }
 
-    private func optionRow(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func menuRow(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
                 Text(title)

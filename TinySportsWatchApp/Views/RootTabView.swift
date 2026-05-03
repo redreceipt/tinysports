@@ -8,7 +8,7 @@ struct RootTabView: View {
         NavigationStack {
             ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink {
                             FavoritesView(favoritesStore: favoritesStore)
                         } label: {
