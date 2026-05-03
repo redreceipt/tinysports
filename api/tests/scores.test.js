@@ -62,7 +62,7 @@ test("handler rejects invalid leagues", async () => {
   await handler({ method: "GET", query: { league: "hockey" } }, response);
 
   assert.equal(response.statusCode, 400);
-  assert.match(response.body, /nfl, nba, or mlb/i);
+  assert.match(response.body, /nfl, nba, mlb, cfb, or cbb/i);
 });
 
 test("handler rejects invalid dates", async () => {

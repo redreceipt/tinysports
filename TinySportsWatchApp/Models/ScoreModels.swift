@@ -24,6 +24,8 @@ enum League: String, CaseIterable, Codable, Identifiable {
     case nfl
     case nba
     case mlb
+    case cfb
+    case cbb
 
     var id: String { rawValue }
 
