@@ -15,6 +15,14 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private struct ThrowingScoresService: ScoresFetching {
+        let error: Error
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            throw error
+        }
+    }
+
     private actor BlockingScoresService: ScoresFetching {
         let selectedDayOffset: Int
         let response: ScoreboardResponse
@@ -351,6 +359,17 @@ final class ScoreStoreTests: XCTestCase {
         await refreshTask.value
 
         XCTAssertFalse(store.isLoading)
+    }
+
+    func testRefreshIgnoresCancellationError() async {
+        let store = ScoresStore(
+            service: ThrowingScoresService(error: ScoresServiceError.connectivity(URLError(.cancelled))),
+            userDefaults: makeIsolatedDefaults()
+        )
+
+        await store.refreshCurrentLeague()
+
+        XCTAssertNil(store.errorMessage)
     }
 
     func testChangingLeaguesFromNonDefaultDayDoesNotDoubleFetchDefaultDay() async {

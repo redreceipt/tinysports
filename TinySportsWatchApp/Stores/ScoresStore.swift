@@ -142,7 +142,7 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
         } catch {
-            if dayOffset == selectedDayOffset {
+            if !Self.isCancellation(error), dayOffset == selectedDayOffset {
                 errorMessage = error.localizedDescription
             }
         }
@@ -150,6 +150,22 @@ final class ScoresStore: ObservableObject {
         if showSpinner {
             isLoading = false
         }
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+
+        if let urlError = error as? URLError {
+            return urlError.code == .cancelled
+        }
+
+        if case ScoresServiceError.connectivity(let urlError) = error {
+            return urlError.code == .cancelled
+        }
+
+        return false
     }
 
     func games(for league: League, dayOffset: Int) -> [GameSummary] {
