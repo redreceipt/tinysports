@@ -6,34 +6,17 @@ struct RootTabView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                NavigationLink {
-                    ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
-                } label: {
-                    homeRowLabel(title: "Scores", systemImage: "sportscourt.fill")
+            ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink {
+                            FavoritesView(favoritesStore: favoritesStore)
+                        } label: {
+                            Image(systemName: "star.fill")
+                        }
+                    }
                 }
-
-                NavigationLink {
-                    FavoritesView(favoritesStore: favoritesStore)
-                } label: {
-                    homeRowLabel(title: "Favorites", systemImage: "star.fill")
-                }
-            }
-            .navigationTitle("Home")
-            .navigationBarTitleDisplayMode(.inline)
         }
-    }
-
-    private func homeRowLabel(title: String, systemImage: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .imageScale(.large)
-                .frame(width: 28, alignment: .center)
-                .padding(.leading, 4)
-
-            Text(title)
-        }
-        .padding(.vertical, 4)
     }
 }
 
