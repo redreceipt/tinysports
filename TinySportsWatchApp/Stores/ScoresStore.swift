@@ -7,25 +7,35 @@ final class ScoresStore: ObservableObject {
         let dayOffset: Int
     }
 
+    private static let defaultSelectedDayOffset = 0
+
     @Published var selectedLeague: League {
         didSet {
             guard oldValue != selectedLeague else { return }
 
             userDefaults.set(selectedLeague.rawValue, forKey: Self.selectedLeagueKey)
+            suppressSelectedDayRefresh = true
+            selectedDayOffset = Self.defaultSelectedDayOffset
+            suppressSelectedDayRefresh = false
 
             Task {
-                await refreshCurrentLeague()
+                await refreshVisibleRange(showSpinnerForSelectedDay: true)
             }
         }
     }
 
     @Published var filter: ScoreFilter = .all
-    @Published var selectedDayOffset = 0 {
+    @Published var selectedDayOffset = defaultSelectedDayOffset {
         didSet {
             guard oldValue != selectedDayOffset else { return }
+            guard !suppressSelectedDayRefresh else { return }
+
+            let selectedLeague = selectedLeague
+            let selectedDayOffset = selectedDayOffset
+            let needsSpinner = games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty
 
             Task {
-                await refreshCurrentLeague()
+                await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
             }
         }
     }
@@ -36,6 +46,7 @@ final class ScoresStore: ObservableObject {
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
     private var refreshTask: Task<Void, Never>?
+    private var suppressSelectedDayRefresh = false
 
     private static let selectedLeagueKey = "scores.selectedLeague"
 
@@ -75,14 +86,20 @@ final class ScoresStore: ObservableObject {
         await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
     }
 
-    func refreshVisibleRange() async {
+    func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
+        let selectedLeague = selectedLeague
+        let selectedDayOffset = selectedDayOffset
+
         await withTaskGroup(of: Void.self) { group in
             for dayOffset in availableDayOffsets {
                 group.addTask { [weak self] in
-                    await self?.refresh(league: self?.selectedLeague ?? .nfl, dayOffset: dayOffset)
+                    let showSpinner = showSpinnerForSelectedDay && dayOffset == selectedDayOffset
+                    await self?.refresh(league: selectedLeague, dayOffset: dayOffset, showSpinner: showSpinner)
                 }
             }
         }
+
+        selectFirstAvailableDayIfNeeded()
     }
 
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
@@ -159,6 +176,18 @@ final class ScoresStore: ObservableObject {
 
     var availableDayOffsets: [Int] {
         Array(-1 ... 7)
+    }
+
+    private func selectFirstAvailableDayIfNeeded() {
+        guard selectedDayOffset == Self.defaultSelectedDayOffset,
+              games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty,
+              let firstAvailableDayOffset = availableDayOffsets.first(where: {
+                  !games(for: selectedLeague, dayOffset: $0).isEmpty
+              }) else {
+            return
+        }
+
+        selectedDayOffset = firstAvailableDayOffset
     }
 
     private func dayLabel(for dayOffset: Int) -> String {
