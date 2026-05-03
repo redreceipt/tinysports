@@ -3,6 +3,24 @@ import XCTest
 
 @MainActor
 final class ScoreStoreTests: XCTestCase {
+    private struct StubScoresService: ScoresFetching {
+        let responses: [League: [Int: ScoreboardResponse]]
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            responses[league]?[dayOffset] ?? ScoreboardResponse(
+                league: league,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                games: []
+            )
+        }
+    }
+
+    private func makeIsolatedDefaults(testName: String = #function) -> UserDefaults {
+        let defaults = UserDefaults(suiteName: testName)!
+        defaults.removePersistentDomain(forName: testName)
+        return defaults
+    }
+
     func testScoreboardResponseDecodesISO8601Dates() throws {
         let json = """
         {
@@ -102,8 +120,7 @@ final class ScoreStoreTests: XCTestCase {
     }
 
     func testFavoritesPersistenceUsesLeagueBuckets() {
-        let defaults = UserDefaults(suiteName: #function)!
-        defaults.removePersistentDomain(forName: #function)
+        let defaults = makeIsolatedDefaults()
 
         let store = FavoritesStore(userDefaults: defaults)
         store.toggle(teamID: "BUF", in: .nfl)
@@ -115,8 +132,7 @@ final class ScoreStoreTests: XCTestCase {
     }
 
     func testSelectedLeaguePersistsAcrossStoreInstances() {
-        let defaults = UserDefaults(suiteName: #function)!
-        defaults.removePersistentDomain(forName: #function)
+        let defaults = makeIsolatedDefaults()
 
         let store = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
         store.selectedLeague = .mlb
@@ -127,7 +143,7 @@ final class ScoreStoreTests: XCTestCase {
     }
 
     func testFavoritesFilterReturnsOnlyFavoriteGames() async {
-        let store = ScoresStore(service: PreviewScoresService())
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: makeIsolatedDefaults())
         store.filter = .favorites
 
         await store.refreshCurrentLeague()
@@ -139,13 +155,49 @@ final class ScoreStoreTests: XCTestCase {
     }
 
     func testDayOffsetIsIncludedInBoardCacheKey() async {
-        let store = ScoresStore(service: PreviewScoresService())
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: makeIsolatedDefaults())
 
         await store.refresh(league: .nfl, dayOffset: -1)
         await store.refresh(league: .nfl, dayOffset: 0)
 
         XCTAssertEqual(store.games(for: .nfl, dayOffset: -1).count, 1)
         XCTAssertEqual(store.games(for: .nfl, dayOffset: 0).count, 2)
+    }
+
+    func testRefreshVisibleRangeSelectsFirstDayWithGamesWhenTodayIsEmpty() async {
+        let service = StubScoresService(responses: [
+            .nfl: [
+                1: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [
+                        GameSummary(
+                            id: "game-1",
+                            status: .scheduled,
+                            startTime: Date(timeIntervalSince1970: 1_710_003_600),
+                            displayClock: "",
+                            homeTeam: TeamScore(id: "KC", name: "Kansas City Chiefs", abbreviation: "KC", score: 0),
+                            awayTeam: TeamScore(id: "BAL", name: "Baltimore Ravens", abbreviation: "BAL", score: 0)
+                        )
+                    ]
+                )
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refreshVisibleRange()
+
+        XCTAssertEqual(store.selectedDayOffset, 1)
+    }
+
+    func testRefreshVisibleRangeDoesNotOverrideManualDaySelection() async {
+        let service = StubScoresService(responses: [:])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        store.selectedDayOffset = 4
+
+        await store.refreshVisibleRange()
+
+        XCTAssertEqual(store.selectedDayOffset, 4)
     }
 
     func testScoreboardDateStringUsesEasternCalendar() {

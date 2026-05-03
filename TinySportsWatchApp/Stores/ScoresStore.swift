@@ -7,20 +7,23 @@ final class ScoresStore: ObservableObject {
         let dayOffset: Int
     }
 
+    private static let defaultSelectedDayOffset = 0
+
     @Published var selectedLeague: League {
         didSet {
             guard oldValue != selectedLeague else { return }
 
             userDefaults.set(selectedLeague.rawValue, forKey: Self.selectedLeagueKey)
+            selectedDayOffset = Self.defaultSelectedDayOffset
 
             Task {
-                await refreshCurrentLeague()
+                await refreshVisibleRange()
             }
         }
     }
 
     @Published var filter: ScoreFilter = .all
-    @Published var selectedDayOffset = 0 {
+    @Published var selectedDayOffset = defaultSelectedDayOffset {
         didSet {
             guard oldValue != selectedDayOffset else { return }
 
@@ -83,6 +86,8 @@ final class ScoresStore: ObservableObject {
                 }
             }
         }
+
+        selectFirstAvailableDayIfNeeded()
     }
 
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
@@ -159,6 +164,18 @@ final class ScoresStore: ObservableObject {
 
     var availableDayOffsets: [Int] {
         Array(-1 ... 7)
+    }
+
+    private func selectFirstAvailableDayIfNeeded() {
+        guard selectedDayOffset == Self.defaultSelectedDayOffset,
+              games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty,
+              let firstAvailableDayOffset = availableDayOffsets.first(where: {
+                  !games(for: selectedLeague, dayOffset: $0).isEmpty
+              }) else {
+            return
+        }
+
+        selectedDayOffset = firstAvailableDayOffset
     }
 
     private func dayLabel(for dayOffset: Int) -> String {
