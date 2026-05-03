@@ -7,8 +7,12 @@ final class ScoresStore: ObservableObject {
         let dayOffset: Int
     }
 
-    @Published var selectedLeague: League = .nfl {
+    @Published var selectedLeague: League {
         didSet {
+            guard oldValue != selectedLeague else { return }
+
+            userDefaults.set(selectedLeague.rawValue, forKey: Self.selectedLeagueKey)
+
             Task {
                 await refreshCurrentLeague()
             }
@@ -30,10 +34,15 @@ final class ScoresStore: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private let service: ScoresFetching
+    private let userDefaults: UserDefaults
     private var refreshTask: Task<Void, Never>?
 
-    init(service: ScoresFetching) {
+    private static let selectedLeagueKey = "scores.selectedLeague"
+
+    init(service: ScoresFetching, userDefaults: UserDefaults = .standard) {
         self.service = service
+        self.userDefaults = userDefaults
+        selectedLeague = Self.loadSelectedLeague(userDefaults: userDefaults)
     }
 
     deinit {
@@ -154,5 +163,14 @@ final class ScoresStore: ObservableObject {
 
     private func dayLabel(for dayOffset: Int) -> String {
         Calendar.scoreboard.scoreboardWeekdayString(forOffset: dayOffset)
+    }
+
+    private static func loadSelectedLeague(userDefaults: UserDefaults) -> League {
+        guard let rawValue = userDefaults.string(forKey: selectedLeagueKey),
+              let league = League(rawValue: rawValue) else {
+            return .nfl
+        }
+
+        return league
     }
 }
