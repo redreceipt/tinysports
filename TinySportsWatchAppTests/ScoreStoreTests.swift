@@ -128,6 +128,50 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private actor BlockingDefaultScoresService: ScoresFetching {
+        let response: ScoreboardResponse
+        private var defaultFetchStarted = false
+        private var defaultContinuation: CheckedContinuation<Void, Never>?
+
+        init(response: ScoreboardResponse) {
+            self.response = response
+        }
+
+        func fetchScores(for league: League) async throws -> ScoreboardResponse {
+            guard league == .nfl else {
+                return ScoreboardResponse(
+                    league: league,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: []
+                )
+            }
+
+            defaultFetchStarted = true
+            await withCheckedContinuation { continuation in
+                defaultContinuation = continuation
+            }
+
+            return response
+        }
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            ScoreboardResponse(
+                league: league,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                games: []
+            )
+        }
+
+        func hasStartedDefaultFetch() -> Bool {
+            defaultFetchStarted
+        }
+
+        func releaseDefaultFetch() {
+            defaultContinuation?.resume()
+            defaultContinuation = nil
+        }
+    }
+
     private func makeIsolatedDefaults(testName: String = #function) -> UserDefaults {
         let defaults = UserDefaults(suiteName: testName)!
         defaults.removePersistentDomain(forName: testName)
@@ -486,6 +530,35 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(defaultFetchCount, 2)
         XCTAssertEqual(store.games(for: .nfl, dayOffset: 14).count, 1)
         XCTAssertEqual(store.selectedDayOffset, 14)
+    }
+
+    func testStaleDefaultDiscoveryDoesNotChangeNewLeagueOffsets() async {
+        let service = BlockingDefaultScoresService(response: ScoreboardResponse(
+            league: .nfl,
+            updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+            games: [makeGame(status: .scheduled, dayOffset: 14)]
+        ))
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        let refreshTask = Task {
+            await store.refreshVisibleRange()
+        }
+
+        let deadline = ContinuousClock.now + .milliseconds(500)
+        while !(await service.hasStartedDefaultFetch()) {
+            if ContinuousClock.now >= deadline {
+                XCTFail("Expected default discovery fetch to start")
+                return
+            }
+
+            await Task.yield()
+        }
+
+        store.selectedLeague = .nba
+        await service.releaseDefaultFetch()
+        await refreshTask.value
+
+        XCTAssertFalse(store.availableDayOffsets.contains(14))
     }
 
     func testRefreshVisibleRangeKeepsDiscoveredPreviousGameAvailableWithFutureGames() async {

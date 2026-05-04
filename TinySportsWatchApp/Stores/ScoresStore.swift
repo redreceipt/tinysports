@@ -445,8 +445,12 @@ final class ScoresStore: ObservableObject {
 
         do {
             let scoreboard = try await service.fetchScores(for: league)
+            guard league == selectedLeague else { return }
+
             cache(scoreboard: scoreboard, for: league)
         } catch {
+            guard league == selectedLeague else { return }
+
             didFetchDefaultScoreboard = false
             didSearchExtendedPreviousDays = false
             didSearchExtendedFutureDays = false
