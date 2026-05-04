@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 
 protocol ScoresFetching {
+    func fetchScores(for league: League) async throws -> ScoreboardResponse
     func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse
 }
 
@@ -38,9 +39,17 @@ struct RemoteScoresService: ScoresFetching, TeamsFetching {
     var session: URLSession = .shared
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "network")
 
+    func fetchScores(for league: League) async throws -> ScoreboardResponse {
+        try await fetchScores(endpoint: "scores?league=\(league.rawValue)", league: league, date: nil)
+    }
+
     func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
         let date = Calendar.scoreboard.scoreboardDateString(forOffset: dayOffset)
-        let endpoint = URL(string: "scores?league=\(league.rawValue)&date=\(date)", relativeTo: baseURL)
+        return try await fetchScores(endpoint: "scores?league=\(league.rawValue)&date=\(date)", league: league, date: date)
+    }
+
+    private func fetchScores(endpoint: String, league: League, date: String?) async throws -> ScoreboardResponse {
+        let endpoint = URL(string: endpoint, relativeTo: baseURL)
 
         guard let url = endpoint else {
             throw ScoresServiceError.invalidResponse
@@ -69,7 +78,7 @@ struct RemoteScoresService: ScoresFetching, TeamsFetching {
             let response = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
             let gameCount = response.games.count
             logger.debug(
-                "Decoded \(gameCount) games for \(league.rawValue, privacy: .public) on \(date, privacy: .public)"
+                "Decoded \(gameCount) games for \(league.rawValue, privacy: .public) on \(date ?? "default", privacy: .public)"
             )
             return response
         } catch {
@@ -114,6 +123,10 @@ struct RemoteScoresService: ScoresFetching, TeamsFetching {
 }
 
 struct PreviewScoresService: ScoresFetching, TeamsFetching {
+    func fetchScores(for league: League) async throws -> ScoreboardResponse {
+        MockData.scoreboard(for: league, dayOffset: 0)
+    }
+
     func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
         MockData.scoreboard(for: league, dayOffset: dayOffset)
     }

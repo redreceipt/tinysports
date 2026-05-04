@@ -14,36 +14,42 @@ export const TEAM_URLS = {
   cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams"
 };
 
-function currentEasternDateString(now = new Date()) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
+function isValidDateString(value) {
+  return /^\d{8}(-\d{8})?$/.test(value);
+}
+
+function currentEasternDateParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/New_York",
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
-  });
+  }).formatToParts(now);
 
-  return formatter.format(now).replaceAll("-", "");
+  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
 }
 
-function isValidDateString(value) {
-  return /^\d{8}$/.test(value);
+function defaultDiscoveryDates(league, now = new Date()) {
+  if (league !== "cfb") {
+    return [];
+  }
+
+  const { year, month } = currentEasternDateParts(now);
+
+  if (Number.parseInt(month, 10) < 2 || Number.parseInt(month, 10) > 8) {
+    return [];
+  }
+
+  return [`${year}0101-${year}0131`];
 }
 
-export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fetch) {
-  const baseURL = FEED_URLS[league];
-
-  if (!baseURL) {
-    throw new Error("Unsupported league");
-  }
-
-  const requestedDate = options.date ?? currentEasternDateString();
-
-  if (!isValidDateString(requestedDate)) {
-    throw new Error("Invalid date");
-  }
-
+async function fetchScoreboardURL(baseURL, requestedDate, fetchImpl) {
   const url = new URL(baseURL);
-  url.searchParams.set("dates", requestedDate);
+
+  if (requestedDate != null) {
+    url.searchParams.set("dates", requestedDate);
+  }
+
   const response = await fetchImpl(url, {
     headers: {
       "user-agent": "tinysports-score-proxy"
@@ -55,6 +61,52 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
   }
 
   return response.json();
+}
+
+function mergeScoreboards(scoreboards) {
+  const events = [];
+  const seenEventIDs = new Set();
+
+  for (const scoreboard of scoreboards) {
+    for (const event of scoreboard?.events ?? []) {
+      if (seenEventIDs.has(event?.id)) {
+        continue;
+      }
+
+      seenEventIDs.add(event?.id);
+      events.push(event);
+    }
+  }
+
+  return {
+    ...scoreboards[0],
+    events
+  };
+}
+
+export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fetch) {
+  const baseURL = FEED_URLS[league];
+
+  if (!baseURL) {
+    throw new Error("Unsupported league");
+  }
+
+  const requestedDate = options.date;
+
+  if (requestedDate != null && !isValidDateString(requestedDate)) {
+    throw new Error("Invalid date");
+  }
+
+  if (requestedDate != null) {
+    return fetchScoreboardURL(baseURL, requestedDate, fetchImpl);
+  }
+
+  const scoreboards = await Promise.all([
+    fetchScoreboardURL(baseURL, undefined, fetchImpl),
+    ...defaultDiscoveryDates(league, options.now).map((date) => fetchScoreboardURL(baseURL, date, fetchImpl))
+  ]);
+
+  return mergeScoreboards(scoreboards);
 }
 
 export async function fetchLeagueTeams(league, fetchImpl = fetch) {

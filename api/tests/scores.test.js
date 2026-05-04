@@ -206,7 +206,7 @@ test("handler uses a future cache header for empty future scoreboards", async ()
   assert.equal(response.headers["Cache-Control"], "s-maxage=1800, stale-while-revalidate=3600");
 });
 
-test("fetchLeagueScoreboard requests the current Eastern date explicitly", async () => {
+test("fetchLeagueScoreboard omits dates for default scoreboards", async () => {
   let requestedURL = null;
 
   await fetchLeagueScoreboard(
@@ -224,12 +224,36 @@ test("fetchLeagueScoreboard requests the current Eastern date explicitly", async
   );
 
   assert.ok(requestedURL instanceof URL);
-  assert.equal(requestedURL.searchParams.get("dates"), new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(new Date()).replaceAll("-", ""));
+  assert.equal(requestedURL.searchParams.has("dates"), false);
+});
+
+test("fetchLeagueScoreboard includes CFB postseason discovery during offseason", async () => {
+  const requestedDates = [];
+  let responseIndex = 0;
+  const responses = [
+    { events: [{ id: "future-game", date: "2026-09-05T04:00Z" }] },
+    { events: [{ id: "championship", date: "2026-01-20T00:30Z" }] }
+  ];
+
+  const result = await fetchLeagueScoreboard(
+    "cfb",
+    { now: new Date("2026-05-04T12:00:00Z") },
+    async (url) => {
+      requestedDates.push(url.searchParams.get("dates"));
+      const payload = responses[responseIndex];
+      responseIndex += 1;
+
+      return {
+        ok: true,
+        async json() {
+          return payload;
+        }
+      };
+    }
+  );
+
+  assert.deepEqual(requestedDates, [null, "20260101-20260131"]);
+  assert.deepEqual(result.events.map((event) => event.id), ["future-game", "championship"]);
 });
 
 test("fetchLeagueScoreboard uses an explicit requested date", async () => {

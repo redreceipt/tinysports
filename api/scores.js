@@ -2,7 +2,7 @@ import { normalizeScoreboard } from "./lib/normalize.js";
 import { fetchLeagueScoreboard } from "./lib/upstream.js";
 
 const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb"]);
-const VALID_DATE = /^\d{8}$/;
+const VALID_DATE = /^\d{8}(-\d{8})?$/;
 const LIVE_CACHE_CONTROL = "s-maxage=15, stale-while-revalidate=15";
 const TODAY_CACHE_CONTROL = "s-maxage=120, stale-while-revalidate=300";
 const FUTURE_CACHE_CONTROL = "s-maxage=1800, stale-while-revalidate=3600";
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   }
 
   if (date != null && !VALID_DATE.test(date)) {
-    return json(res, 400, { error: "Date must be in YYYYMMDD format." });
+    return json(res, 400, { error: "Date must be in YYYYMMDD or YYYYMMDD-YYYYMMDD format." });
   }
 
   try {
