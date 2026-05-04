@@ -33,6 +33,34 @@ function normalizeTeam(team) {
   };
 }
 
+export function normalizeTeams(payload, league) {
+  const seen = new Set();
+  const teams = (payload?.sports?.[0]?.leagues?.[0]?.teams ?? [])
+    .map((entry) => entry?.team ?? {})
+    .filter((team) => team.isActive !== false)
+    .map((team) => {
+      const id = team.abbreviation || team.shortDisplayName || team.id;
+      const name = team.displayName || team.name || team.shortDisplayName || id;
+
+      return id && name ? { id, name } : null;
+    })
+    .filter((team) => {
+      if (!team || seen.has(team.id)) {
+        return false;
+      }
+
+      seen.add(team.id);
+      return true;
+    })
+    .sort((first, second) => first.name.localeCompare(second.name));
+
+  return {
+    league,
+    updatedAt: new Date().toISOString(),
+    teams
+  };
+}
+
 export function normalizeScoreboard(payload, league) {
   const games = (payload?.events ?? []).map((event) => {
     const competitors = event?.competitions?.[0]?.competitors ?? [];

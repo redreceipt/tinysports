@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 
 import handler from "../scores.js";
-import { normalizeScoreboard } from "../lib/normalize.js";
-import { fetchLeagueScoreboard } from "../lib/upstream.js";
+import teamsHandler from "../teams.js";
+import { normalizeScoreboard, normalizeTeams } from "../lib/normalize.js";
+import { fetchLeagueScoreboard, fetchLeagueTeams } from "../lib/upstream.js";
 
 async function loadFixture(name) {
   const raw = await fs.readFile(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
@@ -66,6 +67,24 @@ async function runHandlerWithPayload(payload, query) {
   }
 }
 
+async function runTeamsHandlerWithPayload(payload, query) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    async json() {
+      return payload;
+    }
+  });
+
+  try {
+    const response = createResponseRecorder();
+    await teamsHandler({ method: "GET", query }, response);
+    return response;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
 test("normalizeScoreboard maps NFL events to compact response", async () => {
   const payload = await loadFixture("espn-nfl.json");
   const result = normalizeScoreboard(payload, "nfl");
@@ -83,6 +102,22 @@ test("normalizeScoreboard maps NBA final games", async () => {
 
   assert.equal(result.games[0].status, "final");
   assert.equal(result.games[0].awayTeam.abbreviation, "NY");
+});
+
+test("normalizeTeams maps ESPN teams to selectable favorites", () => {
+  const result = normalizeTeams({
+    sports: [{
+      leagues: [{
+        teams: [
+          { team: { abbreviation: "DUKE", displayName: "Duke Blue Devils", isActive: true } },
+          { team: { abbreviation: "CLEM", displayName: "Clemson Tigers", isActive: true } }
+        ]
+      }]
+    }]
+  }, "cbb");
+
+  assert.equal(result.league, "cbb");
+  assert.deepEqual(result.teams.map((team) => team.id), ["CLEM", "DUKE"]);
 });
 
 test("normalizeScoreboard maps MLB games", async () => {
@@ -113,6 +148,22 @@ test("handler rejects invalid dates", async () => {
 
   assert.equal(response.statusCode, 400);
   assert.match(response.body, /yyyymmdd/i);
+});
+
+test("teams handler returns normalized team catalogs", async () => {
+  const response = await runTeamsHandlerWithPayload({
+    sports: [{
+      leagues: [{
+        teams: [
+          { team: { abbreviation: "CLEM", displayName: "Clemson Tigers", isActive: true } }
+        ]
+      }]
+    }]
+  }, { league: "cbb" });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=86400, stale-while-revalidate=604800");
+  assert.match(response.body, /Clemson Tigers/);
 });
 
 test("handler uses a short cache header for live scoreboards", async () => {
@@ -200,4 +251,25 @@ test("fetchLeagueScoreboard uses an explicit requested date", async () => {
 
   assert.ok(requestedURL instanceof URL);
   assert.equal(requestedURL.searchParams.get("dates"), "20260425");
+});
+
+test("fetchLeagueTeams requests an expanded team catalog", async () => {
+  let requestedURL = null;
+
+  await fetchLeagueTeams(
+    "cbb",
+    async (url) => {
+      requestedURL = url;
+      return {
+        ok: true,
+        async json() {
+          return { sports: [] };
+        }
+      };
+    }
+  );
+
+  assert.ok(requestedURL instanceof URL);
+  assert.equal(requestedURL.pathname.endsWith("/teams"), true);
+  assert.equal(requestedURL.searchParams.get("limit"), "500");
 });

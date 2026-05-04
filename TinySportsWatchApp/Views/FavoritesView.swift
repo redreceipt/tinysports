@@ -2,7 +2,18 @@ import SwiftUI
 
 struct FavoritesView: View {
     @ObservedObject var favoritesStore: FavoritesStore
+    let teamsService: any TeamsFetching
+
     @State private var searchText = ""
+    @State private var remoteTeams: [League: [TeamOption]] = [:]
+
+    init(
+        favoritesStore: FavoritesStore,
+        teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
+    ) {
+        self.favoritesStore = favoritesStore
+        self.teamsService = teamsService
+    }
 
     var body: some View {
         List {
@@ -20,6 +31,9 @@ struct FavoritesView: View {
         }
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await loadRemoteTeams()
+        }
     }
 
     private var searchField: some View {
@@ -41,13 +55,13 @@ struct FavoritesView: View {
 
     private var hasVisibleTeams: Bool {
         League.allCases.contains { league in
-            !TeamCatalog.teams(for: league, matching: searchText).isEmpty
+            !teams(for: league).isEmpty
         }
     }
 
     @ViewBuilder
     private func teamSection(for league: League) -> some View {
-        let teams = TeamCatalog.teams(for: league, matching: searchText)
+        let teams = teams(for: league)
 
         if !teams.isEmpty {
             Section(league.title) {
@@ -81,5 +95,36 @@ struct FavoritesView: View {
             }
         }
         .foregroundStyle(.primary)
+    }
+
+    private func teams(for league: League) -> [TeamOption] {
+        let teams = remoteTeams[league] ?? TeamCatalog.teams(for: league)
+
+        return TeamCatalog.teams(teams, matching: searchText)
+    }
+
+    private func loadRemoteTeams() async {
+        var loadedTeams: [League: [TeamOption]] = [:]
+
+        await withTaskGroup(of: (League, [TeamOption]?).self) { group in
+            for league in League.allCases {
+                group.addTask {
+                    do {
+                        let response = try await teamsService.fetchTeams(for: league)
+                        return (league, response.teams)
+                    } catch {
+                        return (league, nil)
+                    }
+                }
+            }
+
+            for await (league, teams) in group {
+                if let teams {
+                    loadedTeams[league] = teams
+                }
+            }
+        }
+
+        remoteTeams = loadedTeams
     }
 }

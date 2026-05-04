@@ -5,6 +5,10 @@ protocol ScoresFetching {
     func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse
 }
 
+protocol TeamsFetching {
+    func fetchTeams(for league: League) async throws -> TeamCatalogResponse
+}
+
 enum ScoresServiceError: LocalizedError {
     case connectivity(URLError)
     case invalidResponse
@@ -29,7 +33,7 @@ enum ScoresServiceError: LocalizedError {
     }
 }
 
-struct RemoteScoresService: ScoresFetching {
+struct RemoteScoresService: ScoresFetching, TeamsFetching {
     let baseURL: URL
     var session: URLSession = .shared
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "network")
@@ -73,10 +77,52 @@ struct RemoteScoresService: ScoresFetching {
             throw error
         }
     }
+
+    func fetchTeams(for league: League) async throws -> TeamCatalogResponse {
+        let endpoint = URL(string: "teams?league=\(league.rawValue)", relativeTo: baseURL)
+
+        guard let url = endpoint else {
+            throw ScoresServiceError.invalidResponse
+        }
+
+        let (data, response): (Data, URLResponse)
+
+        do {
+            logger.debug("Fetching teams from \(url.absoluteString, privacy: .public)")
+            (data, response) = try await session.data(from: url)
+        } catch let error as URLError {
+            logger.error("Team catalog request failed: \(error.localizedDescription, privacy: .public)")
+            throw ScoresServiceError.connectivity(error)
+        }
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw ScoresServiceError.invalidResponse
+        }
+
+        guard (200 ..< 300).contains(httpResponse.statusCode) else {
+            logger.error("Teams endpoint returned HTTP \(httpResponse.statusCode)")
+            throw ScoresServiceError.requestFailed(httpResponse.statusCode)
+        }
+
+        do {
+            return try JSONDecoder.scoresAPI.decode(TeamCatalogResponse.self, from: data)
+        } catch {
+            logger.error("Team catalog decode failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
 }
 
-struct PreviewScoresService: ScoresFetching {
+struct PreviewScoresService: ScoresFetching, TeamsFetching {
     func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
         MockData.scoreboard(for: league, dayOffset: dayOffset)
+    }
+
+    func fetchTeams(for league: League) async throws -> TeamCatalogResponse {
+        TeamCatalogResponse(
+            league: league,
+            updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+            teams: TeamCatalog.teams(for: league)
+        )
     }
 }
