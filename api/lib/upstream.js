@@ -6,6 +6,14 @@ export const FEED_URLS = {
   cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
 };
 
+export const TEAM_URLS = {
+  nfl: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams",
+  nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams",
+  mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams",
+  cfb: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",
+  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams"
+};
+
 function currentEasternDateString(now = new Date()) {
   const formatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/New_York",
@@ -36,6 +44,28 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
 
   const url = new URL(baseURL);
   url.searchParams.set("dates", requestedDate);
+  const response = await fetchImpl(url, {
+    headers: {
+      "user-agent": "tinysports-score-proxy"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(`Upstream error: ${response.status}`);
+  }
+
+  return response.json();
+}
+
+export async function fetchLeagueTeams(league, fetchImpl = fetch) {
+  const baseURL = TEAM_URLS[league];
+
+  if (!baseURL) {
+    throw new Error("Unsupported league");
+  }
+
+  const url = new URL(baseURL);
+  url.searchParams.set("limit", "500");
   const response = await fetchImpl(url, {
     headers: {
       "user-agent": "tinysports-score-proxy"

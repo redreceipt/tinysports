@@ -3,6 +3,7 @@ import SwiftUI
 struct RootTabView: View {
     @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
+    var teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
 
     var body: some View {
         NavigationStack {
@@ -10,7 +11,7 @@ struct RootTabView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink {
-                            FavoritesView(favoritesStore: favoritesStore)
+                            FavoritesView(favoritesStore: favoritesStore, teamsService: teamsService)
                         } label: {
                             Image(systemName: "star.fill")
                         }
@@ -24,7 +25,7 @@ struct RootTabView: View {
     let favoritesStore = FavoritesStore(userDefaults: .init(suiteName: "PreviewFavorites")!)
     let scoresStore = ScoresStore(service: PreviewScoresService())
 
-    RootTabView(scoresStore: scoresStore, favoritesStore: favoritesStore)
+    RootTabView(scoresStore: scoresStore, favoritesStore: favoritesStore, teamsService: PreviewScoresService())
         .task {
             await scoresStore.refreshCurrentLeague()
         }

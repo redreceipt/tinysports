@@ -224,6 +224,7 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(TeamCatalog.teams(for: .nfl, matching: "patriots").map(\.id), ["NE"])
         XCTAssertEqual(TeamCatalog.teams(for: .nfl, matching: "buf").map(\.id), ["BUF"])
         XCTAssertEqual(TeamCatalog.teams(for: .nba, matching: "  lakers  ").map(\.id), ["LAL"])
+        XCTAssertEqual(TeamCatalog.teams(for: .cbb, matching: "clemson").map(\.id), ["CLEM"])
         XCTAssertTrue(TeamCatalog.teams(for: .mlb, matching: "not-a-team").isEmpty)
     }
 
