@@ -447,6 +447,10 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league)
             cache(scoreboard: scoreboard, for: league)
         } catch {
+            didFetchDefaultScoreboard = false
+            didSearchExtendedPreviousDays = false
+            didSearchExtendedFutureDays = false
+
             if !Self.isCancellation(error), league == selectedLeague {
                 errorMessage = error.localizedDescription
             }

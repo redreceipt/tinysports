@@ -186,6 +186,17 @@ test("handler uses a moderate cache header for scheduled games today", async () 
   assert.equal(response.headers["Cache-Control"], "s-maxage=120, stale-while-revalidate=300");
 });
 
+test("handler uses today cache header for date ranges containing today", async () => {
+  const today = currentEasternDateString();
+  const response = await runHandlerWithPayload(
+    { events: [eventWithState("pre")] },
+    { league: "nba", date: `20200101-${today}` }
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=120, stale-while-revalidate=300");
+});
+
 test("handler uses a long cache header for historical final scoreboards", async () => {
   const response = await runHandlerWithPayload(
     { events: [eventWithState("post")] },
@@ -254,6 +265,27 @@ test("fetchLeagueScoreboard includes CFB postseason discovery during offseason",
 
   assert.deepEqual(requestedDates, [null, "20260101-20260131"]);
   assert.deepEqual(result.events.map((event) => event.id), ["future-game", "championship"]);
+});
+
+test("fetchLeagueScoreboard keeps primary scoreboard when CFB discovery fails", async () => {
+  const result = await fetchLeagueScoreboard(
+    "cfb",
+    { now: new Date("2026-05-04T12:00:00Z") },
+    async (url) => {
+      if (url.searchParams.has("dates")) {
+        return { ok: false, status: 502 };
+      }
+
+      return {
+        ok: true,
+        async json() {
+          return { events: [{ id: "future-game", date: "2026-09-05T04:00Z" }] };
+        }
+      };
+    }
+  );
+
+  assert.deepEqual(result.events.map((event) => event.id), ["future-game"]);
 });
 
 test("fetchLeagueScoreboard uses an explicit requested date", async () => {

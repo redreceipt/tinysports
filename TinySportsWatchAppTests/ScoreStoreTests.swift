@@ -97,6 +97,37 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private actor FlakyDefaultScoresService: ScoresFetching {
+        let response: ScoreboardResponse
+        private var defaultCalls = 0
+
+        init(response: ScoreboardResponse) {
+            self.response = response
+        }
+
+        func fetchScores(for league: League) async throws -> ScoreboardResponse {
+            defaultCalls += 1
+
+            if defaultCalls == 1 {
+                throw URLError(.timedOut)
+            }
+
+            return response
+        }
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            ScoreboardResponse(
+                league: league,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                games: []
+            )
+        }
+
+        func defaultFetchCount() -> Int {
+            defaultCalls
+        }
+    }
+
     private func makeIsolatedDefaults(testName: String = #function) -> UserDefaults {
         let defaults = UserDefaults(suiteName: testName)!
         defaults.removePersistentDomain(forName: testName)
@@ -438,6 +469,23 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(store.selectedDayOffset, 10)
         XCTAssertTrue(store.availableDayOffsets.contains(10))
         XCTAssertFalse(store.availableDayOffsets.contains(7))
+    }
+
+    func testDefaultScoreboardDiscoveryRetriesAfterFailure() async {
+        let service = FlakyDefaultScoresService(response: ScoreboardResponse(
+            league: .nfl,
+            updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+            games: [makeGame(status: .scheduled, dayOffset: 14)]
+        ))
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refreshVisibleRange()
+        await store.refreshVisibleRange()
+
+        let defaultFetchCount = await service.defaultFetchCount()
+        XCTAssertEqual(defaultFetchCount, 2)
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: 14).count, 1)
+        XCTAssertEqual(store.selectedDayOffset, 14)
     }
 
     func testRefreshVisibleRangeKeepsDiscoveredPreviousGameAvailableWithFutureGames() async {

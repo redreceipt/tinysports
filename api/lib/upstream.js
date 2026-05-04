@@ -101,10 +101,16 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
     return fetchScoreboardURL(baseURL, requestedDate, fetchImpl);
   }
 
-  const scoreboards = await Promise.all([
-    fetchScoreboardURL(baseURL, undefined, fetchImpl),
-    ...defaultDiscoveryDates(league, options.now).map((date) => fetchScoreboardURL(baseURL, date, fetchImpl))
-  ]);
+  const primaryScoreboard = await fetchScoreboardURL(baseURL, undefined, fetchImpl);
+  const discoveryResults = await Promise.allSettled(
+    defaultDiscoveryDates(league, options.now).map((date) => fetchScoreboardURL(baseURL, date, fetchImpl))
+  );
+  const scoreboards = [
+    primaryScoreboard,
+    ...discoveryResults
+      .filter((result) => result.status === "fulfilled")
+      .map((result) => result.value)
+  ];
 
   return mergeScoreboards(scoreboards);
 }

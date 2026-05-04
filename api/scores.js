@@ -26,12 +26,16 @@ function cacheControlForScoreboard(scoreboard, requestedDate) {
 
   const today = currentEasternDateString();
   const effectiveDate = requestedDate ?? today;
+  const [startDate, requestedEndDate] = effectiveDate.split("-");
+  const endDate = requestedEndDate ?? startDate;
+  const earliestDate = startDate < endDate ? startDate : endDate;
+  const latestDate = startDate < endDate ? endDate : startDate;
 
-  if (effectiveDate < today) {
+  if (latestDate < today) {
     return HISTORICAL_CACHE_CONTROL;
   }
 
-  if (effectiveDate > today) {
+  if (earliestDate > today) {
     return FUTURE_CACHE_CONTROL;
   }
 
