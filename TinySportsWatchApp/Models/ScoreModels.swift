@@ -163,4 +163,17 @@ extension Calendar {
         formatter.setLocalizedDateFormatFromTemplate("EEEE")
         return formatter.string(from: autoupdatingDate(forOffset: dayOffset, from: referenceDate))
     }
+
+    func scoreboardShortDateString(
+        forOffset dayOffset: Int,
+        from referenceDate: Date = Date(),
+        locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = self
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("MMM d")
+        return formatter.string(from: autoupdatingDate(forOffset: dayOffset, from: referenceDate))
+    }
 }
