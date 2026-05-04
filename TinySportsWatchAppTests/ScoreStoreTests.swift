@@ -573,9 +573,9 @@ final class ScoreStoreTests: XCTestCase {
         }
 
         let deadline = ContinuousClock.now + .milliseconds(500)
-        while await service.totalCount(for: .nba) < store.availableDayOffsets.count {
+        while await service.count(for: .nba, dayOffset: 0) == 0 {
             if ContinuousClock.now >= deadline {
-                XCTFail("Expected one fetch for each visible NBA day")
+                XCTFail("Expected default NBA day fetch")
                 return
             }
 

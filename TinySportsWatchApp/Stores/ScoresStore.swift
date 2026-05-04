@@ -266,7 +266,9 @@ final class ScoresStore: ObservableObject {
         case 1:
             dayDescription = "tomorrow"
         default:
-            dayDescription = isDefaultFutureDayOffset(dayOffset) ? dayLabel(for: dayOffset) : "on \(dateLabel(for: dayOffset))"
+            dayDescription = isDefaultFutureDayOffset(dayOffset)
+                ? dayLabel(for: dayOffset)
+                : "on \(dateLabel(for: dayOffset))"
         }
 
         return "No games \(dayDescription)"

@@ -45,7 +45,9 @@ struct RemoteScoresService: ScoresFetching, TeamsFetching {
 
     func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
         let date = Calendar.scoreboard.scoreboardDateString(forOffset: dayOffset)
-        return try await fetchScores(endpoint: "scores?league=\(league.rawValue)&date=\(date)", league: league, date: date)
+        let endpoint = "scores?league=\(league.rawValue)&date=\(date)"
+
+        return try await fetchScores(endpoint: endpoint, league: league, date: date)
     }
 
     private func fetchScores(endpoint: String, league: League, date: String?) async throws -> ScoreboardResponse {
@@ -77,8 +79,9 @@ struct RemoteScoresService: ScoresFetching, TeamsFetching {
         do {
             let response = try JSONDecoder.scoresAPI.decode(ScoreboardResponse.self, from: data)
             let gameCount = response.games.count
+            let dateDescription = date ?? "default"
             logger.debug(
-                "Decoded \(gameCount) games for \(league.rawValue, privacy: .public) on \(date ?? "default", privacy: .public)"
+                "Decoded \(gameCount) games for \(league.rawValue, privacy: .public) on \(dateDescription)"
             )
             return response
         } catch {
