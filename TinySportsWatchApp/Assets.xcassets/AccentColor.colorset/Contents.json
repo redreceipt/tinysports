@@ -3,13 +3,13 @@
     {
       "color" : {
         "color-space" : "srgb",
-        "components" : {
-          "alpha" : "1.000",
-          "blue" : "0.278",
-          "green" : "0.545",
-          "red" : "0.071"
-        }
-      },
+          "components" : {
+            "alpha" : "1.000",
+            "blue" : "0.520",
+            "green" : "0.740",
+            "red" : "0.640"
+          }
+        },
       "idiom" : "universal"
     }
   ],

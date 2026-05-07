@@ -12,6 +12,7 @@
 		54867D4B9F834355D39853F3 /* ScoreStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90BBF26A4BB102B549726F75 /* ScoreStoreTests.swift */; };
 		60AF7F679EB90883E5F8A98C /* TeamCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B089592EB7C93CB0A3E6F9 /* TeamCatalog.swift */; };
 		684BB9A9CD96F6DD5C2A14BF /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */; };
+		813146F61AFFD20156131003 /* BrandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A618A0C3F0706DA278A4183 /* BrandPalette.swift */; };
 		97600941AE03160779035261 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2E643C2CFB3C771594DEEF83 /* Assets.xcassets */; };
 		A6B7F5216541FB0DB717E7E4 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A4A2152B234465A6BDFAB7 /* RootTabView.swift */; };
 		B628E8BFBC6431C1D99E1404 /* TinySportsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 855849FEF61FC7CA2BA94286 /* TinySportsApp.swift */; };
@@ -58,6 +59,7 @@
 		030D8F2E17BA1F0E87F93D07 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
 		04CBC67D42ABA6DC9A49156D /* TinySports.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TinySports.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		10ED736E88AE04E73BB5967F /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
+		1A618A0C3F0706DA278A4183 /* BrandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandPalette.swift; sourceTree = "<group>"; };
 		2E643C2CFB3C771594DEEF83 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		30F494A5031780B016198144 /* TinySports Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TinySports Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3426990445292B337784E065 /* ScoreboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreboardView.swift; sourceTree = "<group>"; };
@@ -123,6 +125,7 @@
 			isa = PBXGroup;
 			children = (
 				C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */,
+				1A618A0C3F0706DA278A4183 /* BrandPalette.swift */,
 				030D8F2E17BA1F0E87F93D07 /* MockData.swift */,
 			);
 			name = Support;
@@ -223,6 +226,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E6BE17229C4385DB85C13607 /* Build configuration list for PBXNativeTarget "TinySports Watch" */;
 			buildPhases = (
+				DD4C541D9F259A5F03C25FD0 /* SwiftLint */,
 				B7A38D51BE4274A9BE34BEC9 /* Sources */,
 				57369C6CE4F8840A446209BC /* Resources */,
 			);
@@ -288,6 +292,27 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		DD4C541D9F259A5F03C25FD0 /* SwiftLint */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = SwiftLint;
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if which swiftlint > /dev/null; then\n  swiftlint\nelse\n  echo \"warning: SwiftLint not installed, skipping...\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		B32B51B68B16512B6D04544B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -302,6 +327,7 @@
 			files = (
 				DA36763B51EEED1379731A19 /* APIClient.swift in Sources */,
 				684BB9A9CD96F6DD5C2A14BF /* AppConfiguration.swift in Sources */,
+				813146F61AFFD20156131003 /* BrandPalette.swift in Sources */,
 				C45967DC164C397D62F02ED4 /* FavoritesStore.swift in Sources */,
 				E6A42802322F98309F408755 /* FavoritesView.swift in Sources */,
 				125DEF90C4D693075028D383 /* MockData.swift in Sources */,
@@ -372,7 +398,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -517,7 +543,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
