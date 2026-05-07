@@ -1,7 +1,7 @@
 ## TinySports App Store Submission
 
-Version: `0.1.0`
-Build: `6`
+Version: `0.3.0`
+Build: `9`
 Primary platform: `watchOS`
 Bundle IDs:
 - Container: `com.redreceipt.tinysports`
@@ -13,24 +13,25 @@ App name:
 `TinySports`
 
 Subtitle:
-`Live scores on your wrist`
+`Pocket-size live scoreboards`
 
 Promotional text:
-`Check live NFL and NBA scores from Apple Watch, then star favorite teams for a faster view.`
+`Live NFL, NBA, MLB, college football, and college basketball scores in a sharp scoreboard-style Apple Watch app.`
 
 Description:
-`TinySports is a simple Apple Watch app for checking live sports scores without clutter.
+`TinySports turns your Apple Watch into a clean mini scoreboard for the games you care about.
 
-Follow NFL and NBA games in a clean watch-friendly layout, then mark favorite teams to keep the scores you care about easy to find.
+Check live scores across NFL, NBA, MLB, college football, and college basketball in a glanceable watch-first layout. Star favorite teams to cut through the noise and get back to the matchups that matter.
 
 Features:
-- Live NFL and NBA scoreboards
+- Live pro and college scoreboards
+- Scoreboard-inspired watch interface
 - Favorite teams for faster filtering
-- Clean, simple Apple Watch interface
+- Glanceable scores built for Apple Watch
 - No account required`
 
 Keywords:
-`sports,scores,nfl,nba,watch,apple watch,live,favorites`
+`sports,scores,nfl,nba,mlb,college,watch,scoreboard,live`
 
 Support URL:
 Use the project/site URL you want customers to see publicly.

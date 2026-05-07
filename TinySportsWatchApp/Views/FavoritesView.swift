@@ -39,7 +39,7 @@ struct FavoritesView: View {
     private var searchField: some View {
         TextFieldLink(prompt: Text("Search"), label: {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
+                    Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                     .frame(width: 20)
 
@@ -90,7 +90,7 @@ struct FavoritesView: View {
 
                 if favoritesStore.isFavorite(teamID: team.id, in: league) {
                     Image(systemName: "star.fill")
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(BrandPalette.favorite)
                 }
             }
         }
