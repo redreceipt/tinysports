@@ -1,5 +1,3 @@
-// swiftlint:disable identifier_name line_length
-
 import AppKit
 import CoreGraphics
 import Foundation
@@ -22,15 +20,33 @@ private let assets: [IconAsset] = [
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/AppIcon.appiconset/AppIcon-60@2x.png", pixels: 120),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/AppIcon.appiconset/AppIcon-60@3x.png", pixels: 180),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png", pixels: 1024),
-    IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch38mmNotificationCenter.png", pixels: 48),
-    IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch42mmNotificationCenter.png", pixels: 55),
-    IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/WatchCompanionSettings@2x.png", pixels: 58),
-    IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/WatchCompanionSettings@3x.png", pixels: 87),
-    IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch38MM42MMHomeScreen.png", pixels: 80),
+    IconAsset(
+        path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch38mmNotificationCenter.png",
+        pixels: 48
+    ),
+    IconAsset(
+        path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch42mmNotificationCenter.png",
+        pixels: 55
+    ),
+    IconAsset(
+        path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/WatchCompanionSettings@2x.png",
+        pixels: 58
+    ),
+    IconAsset(
+        path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/WatchCompanionSettings@3x.png",
+        pixels: 87
+    ),
+    IconAsset(
+        path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch38MM42MMHomeScreen.png",
+        pixels: 80
+    ),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch40MMHomeScreen.png", pixels: 88),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch44MMHomeScreen.png", pixels: 100),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch38MMShortLook.png", pixels: 172),
-    IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch40MM42MMShortLook.png", pixels: 196),
+    IconAsset(
+        path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch40MM42MMShortLook.png",
+        pixels: 196
+    ),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/Watch44MMShortLook.png", pixels: 216),
     IconAsset(path: "TinySportsWatchApp/Assets.xcassets/WatchAppIcon.appiconset/WatchAppIcon-1024.png", pixels: 1024)
 ]
@@ -86,7 +102,12 @@ private func renderIcon(pixels: Int, to url: URL) throws {
     fillRoundedRect(CGRect(x: 600, y: 570, width: 136, height: 80), radius: 22, color: primary, in: context)
 
     guard let image = context.makeImage(),
-          let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+          let destination = CGImageDestinationCreateWithURL(
+            url as CFURL,
+            UTType.png.identifier as CFString,
+            1,
+            nil
+          ) else {
         throw CocoaError(.fileWriteUnknown)
     }
 
