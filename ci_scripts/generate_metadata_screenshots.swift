@@ -3,8 +3,6 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-// swiftlint:disable function_parameter_count identifier_name line_length
-
 private let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 private let outputDirectory = root.appendingPathComponent("metadata/screenshots")
 private let canvas = CGSize(width: 396, height: 484)
@@ -32,8 +30,8 @@ private struct ScoreCard {
     let teams: [TeamLine]
 }
 
-private func topRect(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
-    CGRect(x: x, y: canvas.height - y - height, width: width, height: height)
+private func topRect(xOffset: CGFloat, yOffset: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
+    CGRect(x: xOffset, y: canvas.height - yOffset - height, width: width, height: height)
 }
 
 private func fill(_ color: NSColor, in rect: CGRect, radius: CGFloat = 0) {
@@ -53,10 +51,11 @@ private func stroke(_ color: NSColor, in rect: CGRect, radius: CGFloat, lineWidt
     path.stroke()
 }
 
+// swiftlint:disable:next function_parameter_count
 private func text(
     _ value: String,
-    x: CGFloat,
-    y: CGFloat,
+    xOffset: CGFloat,
+    yOffset: CGFloat,
     width: CGFloat,
     height: CGFloat,
     font: NSFont,
@@ -72,31 +71,94 @@ private func text(
         .paragraphStyle: paragraph
     ]
 
-    NSString(string: value).draw(in: topRect(x: x, y: y, width: width, height: height), withAttributes: attributes)
+    NSString(string: value).draw(
+        in: topRect(xOffset: xOffset, yOffset: yOffset, width: width, height: height),
+        withAttributes: attributes
+    )
 }
 
 private func drawHeader(title: String, subtitle: String) {
-    fill(Palette.amber, in: topRect(x: 24, y: 32, width: 62, height: 30), radius: 15)
-    text(title, x: 24, y: 37, width: 62, height: 16, font: .monospacedSystemFont(ofSize: 14, weight: .bold), color: Palette.black, alignment: .center)
-    text(subtitle, x: 96, y: 38, width: 196, height: 16, font: .monospacedSystemFont(ofSize: 13, weight: .regular), color: Palette.gray)
+    fill(Palette.amber, in: topRect(xOffset: 24, yOffset: 32, width: 62, height: 30), radius: 15)
+    text(
+        title,
+        xOffset: 24,
+        yOffset: 37,
+        width: 62,
+        height: 16,
+        font: .monospacedSystemFont(ofSize: 14, weight: .bold),
+        color: Palette.black,
+        alignment: .center
+    )
+    text(
+        subtitle,
+        xOffset: 96,
+        yOffset: 38,
+        width: 196,
+        height: 16,
+        font: .monospacedSystemFont(ofSize: 13, weight: .regular),
+        color: Palette.gray
+    )
 }
 
-private func drawCard(_ card: ScoreCard, y: CGFloat) {
-    let rect = topRect(x: 24, y: y, width: 348, height: 142)
+private func drawCard(_ card: ScoreCard, yOffset: CGFloat) {
+    let rect = topRect(xOffset: 24, yOffset: yOffset, width: 348, height: 142)
 
     fill(Palette.panel, in: rect, radius: 24)
-    stroke(card.isFavorite ? Palette.amber : Palette.panelRaised, in: rect, radius: 24, lineWidth: card.isFavorite ? 2 : 1)
-    fill(card.statusColor, in: topRect(x: 42, y: y + 24, width: 8, height: 8), radius: 4)
-    text(card.status, x: 58, y: y + 17, width: 190, height: 18, font: .monospacedSystemFont(ofSize: 14, weight: .semibold), color: card.statusColor)
+    stroke(
+        card.isFavorite ? Palette.amber : Palette.panelRaised,
+        in: rect,
+        radius: 24,
+        lineWidth: card.isFavorite ? 2 : 1
+    )
+    fill(
+        card.statusColor,
+        in: topRect(xOffset: 42, yOffset: yOffset + 24, width: 8, height: 8),
+        radius: 4
+    )
+    text(
+        card.status,
+        xOffset: 58,
+        yOffset: yOffset + 17,
+        width: 190,
+        height: 18,
+        font: .monospacedSystemFont(ofSize: 14, weight: .semibold),
+        color: card.statusColor
+    )
 
     if card.isFavorite {
-        text("FAV", x: 312, y: y + 16, width: 36, height: 20, font: .systemFont(ofSize: 12, weight: .semibold), color: Palette.amber, alignment: .right)
+        text(
+            "FAV",
+            xOffset: 312,
+            yOffset: yOffset + 16,
+            width: 36,
+            height: 20,
+            font: .systemFont(ofSize: 12, weight: .semibold),
+            color: Palette.amber,
+            alignment: .right
+        )
     }
 
     for (index, team) in card.teams.enumerated() {
-        let rowY = y + 50 + CGFloat(index * 42)
-        text(team.abbreviation, x: 42, y: rowY + 8, width: 88, height: 22, font: .monospacedSystemFont(ofSize: 23, weight: .semibold), color: team.isLeader ? Palette.white : Palette.gray)
-        text(team.score, x: 206, y: rowY, width: 128, height: 36, font: .monospacedDigitSystemFont(ofSize: 39, weight: .bold), color: team.isLeader ? Palette.amber : Palette.gray, alignment: .right)
+        let rowY = yOffset + 50 + CGFloat(index * 42)
+        text(
+            team.abbreviation,
+            xOffset: 42,
+            yOffset: rowY + 8,
+            width: 88,
+            height: 22,
+            font: .monospacedSystemFont(ofSize: 23, weight: .semibold),
+            color: team.isLeader ? Palette.white : Palette.gray
+        )
+        text(
+            team.score,
+            xOffset: 206,
+            yOffset: rowY,
+            width: 128,
+            height: 36,
+            font: .monospacedDigitSystemFont(ofSize: 39, weight: .bold),
+            color: team.isLeader ? Palette.amber : Palette.gray,
+            alignment: .right
+        )
     }
 }
 
@@ -131,7 +193,7 @@ try writePNG(named: "watch-scoreboard-live.png") {
                 TeamLine(abbreviation: "NE", score: "14", isLeader: false)
             ]
         ),
-        y: 88
+        yOffset: 88
     )
     drawCard(
         ScoreCard(
@@ -143,7 +205,7 @@ try writePNG(named: "watch-scoreboard-live.png") {
                 TeamLine(abbreviation: "DAL", score: "0", isLeader: false)
             ]
         ),
-        y: 246
+        yOffset: 246
     )
 }
 
@@ -159,7 +221,7 @@ try writePNG(named: "watch-scoreboard-final.png") {
                 TeamLine(abbreviation: "BOS", score: "114", isLeader: true)
             ]
         ),
-        y: 88
+        yOffset: 88
     )
     drawCard(
         ScoreCard(
@@ -171,22 +233,71 @@ try writePNG(named: "watch-scoreboard-final.png") {
                 TeamLine(abbreviation: "GS", score: "98", isLeader: false)
             ]
         ),
-        y: 246
+        yOffset: 246
     )
 }
 
 try writePNG(named: "watch-favorites.png") {
-    text("Favorites", x: 24, y: 34, width: 220, height: 28, font: .systemFont(ofSize: 26, weight: .bold), color: Palette.white)
-    fill(Palette.panel, in: topRect(x: 24, y: 84, width: 348, height: 46), radius: 18)
-    text("Search", x: 62, y: 98, width: 220, height: 18, font: .systemFont(ofSize: 16, weight: .medium), color: Palette.gray)
-    text("NFL", x: 24, y: 160, width: 80, height: 18, font: .monospacedSystemFont(ofSize: 14, weight: .semibold), color: Palette.amber)
+    text(
+        "Favorites",
+        xOffset: 24,
+        yOffset: 34,
+        width: 220,
+        height: 28,
+        font: .systemFont(ofSize: 26, weight: .bold),
+        color: Palette.white
+    )
+    fill(Palette.panel, in: topRect(xOffset: 24, yOffset: 84, width: 348, height: 46), radius: 18)
+    text(
+        "Search",
+        xOffset: 62,
+        yOffset: 98,
+        width: 220,
+        height: 18,
+        font: .systemFont(ofSize: 16, weight: .medium),
+        color: Palette.gray
+    )
+    text(
+        "NFL",
+        xOffset: 24,
+        yOffset: 160,
+        width: 80,
+        height: 18,
+        font: .monospacedSystemFont(ofSize: 14, weight: .semibold),
+        color: Palette.amber
+    )
 
     let rows = [("Buffalo Bills", "BUF"), ("New England Patriots", "NE"), ("Dallas Cowboys", "DAL")]
     for (index, row) in rows.enumerated() {
-        let y = 190 + CGFloat(index * 70)
-        fill(Palette.panel, in: topRect(x: 24, y: y, width: 348, height: 56), radius: 18)
-        text(row.0, x: 44, y: y + 10, width: 230, height: 20, font: .systemFont(ofSize: 17, weight: .semibold), color: Palette.white)
-        text(row.1, x: 44, y: y + 32, width: 80, height: 16, font: .monospacedSystemFont(ofSize: 12, weight: .regular), color: Palette.gray)
-        text(index < 2 ? "FAV" : "ADD", x: 300, y: y + 18, width: 42, height: 18, font: .systemFont(ofSize: 12, weight: .semibold), color: index < 2 ? Palette.amber : Palette.gray, alignment: .right)
+        let rowY = 190 + CGFloat(index * 70)
+        fill(Palette.panel, in: topRect(xOffset: 24, yOffset: rowY, width: 348, height: 56), radius: 18)
+        text(
+            row.0,
+            xOffset: 44,
+            yOffset: rowY + 10,
+            width: 230,
+            height: 20,
+            font: .systemFont(ofSize: 17, weight: .semibold),
+            color: Palette.white
+        )
+        text(
+            row.1,
+            xOffset: 44,
+            yOffset: rowY + 32,
+            width: 80,
+            height: 16,
+            font: .monospacedSystemFont(ofSize: 12, weight: .regular),
+            color: Palette.gray
+        )
+        text(
+            index < 2 ? "FAV" : "ADD",
+            xOffset: 300,
+            yOffset: rowY + 18,
+            width: 42,
+            height: 18,
+            font: .systemFont(ofSize: 12, weight: .semibold),
+            color: index < 2 ? Palette.amber : Palette.gray,
+            alignment: .right
+        )
     }
 }
