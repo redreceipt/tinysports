@@ -18,7 +18,6 @@ struct RootTabView: View {
                     }
                 }
         }
-        .tint(BrandPalette.accent)
         .preferredColorScheme(.dark)
     }
 }
