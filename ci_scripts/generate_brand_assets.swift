@@ -82,14 +82,14 @@ private func renderIcon(pixels: Int, to url: URL) throws {
     let scale = CGFloat(pixels) / 1024
     context.scaleBy(x: scale, y: scale)
 
-    context.setFillColor(color(5, 9, 10))
+    context.setFillColor(color(0, 0, 0))
     context.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
 
-    let panel = color(21, 27, 27)
-    let row = color(38, 46, 44)
-    let primary = color(238, 241, 232)
-    let secondary = color(175, 183, 176)
-    let accent = color(178, 200, 146)
+    let panel = color(28, 28, 30)
+    let row = color(41, 41, 44)
+    let primary = color(255, 176, 0)
+    let secondary = color(255, 255, 255)
+    let accent = color(255, 176, 0)
 
     fillRoundedRect(CGRect(x: 172, y: 198, width: 680, height: 628), radius: 72, color: panel, in: context)
     fillRoundedRect(CGRect(x: 224, y: 270, width: 576, height: 184), radius: 36, color: row, in: context)
@@ -98,8 +98,10 @@ private func renderIcon(pixels: Int, to url: URL) throws {
 
     fillRoundedRect(CGRect(x: 284, y: 342, width: 152, height: 32), radius: 16, color: secondary, in: context)
     fillRoundedRect(CGRect(x: 284, y: 594, width: 152, height: 32), radius: 16, color: secondary, in: context)
-    fillRoundedRect(CGRect(x: 600, y: 318, width: 136, height: 80), radius: 22, color: primary, in: context)
-    fillRoundedRect(CGRect(x: 600, y: 570, width: 136, height: 80), radius: 22, color: primary, in: context)
+    fillRoundedRect(CGRect(x: 600, y: 318, width: 48, height: 80), radius: 18, color: primary, in: context)
+    fillRoundedRect(CGRect(x: 688, y: 318, width: 48, height: 80), radius: 18, color: primary, in: context)
+    fillRoundedRect(CGRect(x: 600, y: 570, width: 48, height: 80), radius: 18, color: primary, in: context)
+    fillRoundedRect(CGRect(x: 688, y: 570, width: 48, height: 80), radius: 18, color: primary, in: context)
 
     guard let image = context.makeImage(),
           let destination = CGImageDestinationCreateWithURL(

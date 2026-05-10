@@ -14,6 +14,7 @@ struct ScoreboardView: View {
         .tabViewStyle(.verticalPage(transitionStyle: .blur))
         .navigationTitle(scoresStore.title(for: scoresStore.selectedDayOffset))
         .navigationBarTitleDisplayMode(.inline)
+        .background(BrandPalette.background)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
@@ -36,8 +37,10 @@ struct ScoreboardView: View {
         if scoresStore.isLoading, dayOffset == scoresStore.selectedDayOffset, games.isEmpty {
             VStack {
                 ProgressView("Loading scores")
+                    .tint(BrandPalette.accent)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(BrandPalette.background)
         } else if let errorMessage = scoresStore.errorMessage,
                   dayOffset == scoresStore.selectedDayOffset,
                   games.isEmpty {
@@ -52,17 +55,56 @@ struct ScoreboardView: View {
                     }
                 }
             }
+            .foregroundStyle(BrandPalette.primaryText)
+            .background(BrandPalette.background)
         } else if games.isEmpty {
             Text(scoresStore.emptyMessage(for: dayOffset))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BrandPalette.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(BrandPalette.background)
         } else {
-            List {
-                rows(games: games, favorites: favorites)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    scoreboardHeader(games: games)
+                    rows(games: games, favorites: favorites)
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 6)
+                .padding(.bottom, 12)
             }
+            .background(BrandPalette.background)
         }
+    }
+
+    private func scoreboardHeader(games: [GameSummary]) -> some View {
+        HStack(spacing: 6) {
+            Text(scoresStore.selectedLeague.title)
+                .font(.caption2.monospaced().weight(.bold))
+                .foregroundStyle(BrandPalette.background)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(BrandPalette.accent, in: Capsule())
+
+            Text(summaryText(for: games))
+                .font(.caption2.monospaced())
+                .foregroundStyle(BrandPalette.secondaryText)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func summaryText(for games: [GameSummary]) -> String {
+        let liveCount = games.filter { $0.status == .live }.count
+
+        if liveCount > 0 {
+            return "\(liveCount) LIVE"
+        }
+
+        return "\(games.count) GAMES"
     }
 
     @ViewBuilder
@@ -82,15 +124,19 @@ private struct GameRowView: View {
     let highlighted: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(game.statusText)
-                    .font(.caption2.monospaced())
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 5, height: 5)
+
+                Text(statusLabel)
+                    .font(.caption2.monospaced().weight(.semibold))
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
-                Spacer()
+                Spacer(minLength: 0)
 
                 if highlighted {
                     Image(systemName: "star.fill")
@@ -99,38 +145,71 @@ private struct GameRowView: View {
                 }
             }
 
-            VStack(spacing: 5) {
+            VStack(spacing: 4) {
                 teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score)
                 teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(BrandPalette.panel)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(
+                    highlighted ? BrandPalette.favorite : BrandPalette.panelRaised,
+                    lineWidth: highlighted ? 1.5 : 1
+                )
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statusLabel: String {
+        switch game.status {
+        case .scheduled:
+            return game.statusText
+        case .live:
+            return "LIVE \(game.statusText)"
+        case .final:
+            return "FINAL"
+        }
     }
 
     private var statusColor: Color {
         switch game.status {
         case .scheduled:
-            return .secondary
+            return BrandPalette.secondaryText
         case .live:
-            return BrandPalette.accent
+            return BrandPalette.live
         case .final:
-            return .secondary
+            return BrandPalette.accent
         }
     }
 
     private func teamLine(_ team: TeamScore, isLeader: Bool) -> some View {
         HStack(spacing: 8) {
-            Text(team.abbreviation)
-                .font(.headline.monospaced())
-                .foregroundStyle(isLeader ? .primary : .secondary)
-                .frame(width: 40, alignment: .leading)
+            Text(team.abbreviation.uppercased())
+                .font(.headline.monospaced().weight(.semibold))
+                .foregroundStyle(isLeader ? BrandPalette.primaryText : BrandPalette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .frame(width: 48, alignment: .leading)
 
-            Spacer()
+            Spacer(minLength: 0)
 
             Text("\(team.score)")
-                .font(.title3.monospacedDigit().weight(.semibold))
-                .foregroundStyle(isLeader ? .primary : .secondary)
+                .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(scoreColor(isLeader: isLeader))
+                .contentTransition(.numericText())
         }
+    }
+
+    private func scoreColor(isLeader: Bool) -> Color {
+        guard game.status != .scheduled else { return BrandPalette.secondaryText }
+
+        return isLeader ? BrandPalette.accent : BrandPalette.secondaryText
     }
 }
 
@@ -149,8 +228,9 @@ private struct ScoreboardMenuView: View {
                     }
                 }
             }
-
         }
+        .scrollContentBackground(.hidden)
+        .background(BrandPalette.background)
     }
 
     private func menuRow(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -165,6 +245,6 @@ private struct ScoreboardMenuView: View {
                 }
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(BrandPalette.primaryText)
     }
 }

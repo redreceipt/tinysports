@@ -26,11 +26,13 @@ struct FavoritesView: View {
             } else {
                 Text("No teams found")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(BrandPalette.secondaryText)
             }
         }
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(BrandPalette.background)
         .task {
             await loadRemoteTeams()
         }
@@ -39,18 +41,19 @@ struct FavoritesView: View {
     private var searchField: some View {
         TextFieldLink(prompt: Text("Search"), label: {
             HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(BrandPalette.accent)
                     .frame(width: 20)
 
                 Text(searchText.isEmpty ? "Search" : searchText)
+                    .foregroundStyle(searchText.isEmpty ? BrandPalette.secondaryText : BrandPalette.primaryText)
 
                 Spacer()
             }
         }, onSubmit: { submittedText in
             searchText = submittedText
         })
-        .foregroundStyle(.primary)
+        .listRowBackground(BrandPalette.panel)
     }
 
     private var hasVisibleTeams: Bool {
@@ -79,11 +82,12 @@ struct FavoritesView: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(team.name)
+                        .foregroundStyle(BrandPalette.primaryText)
                         .lineLimit(1)
 
                     Text(team.id)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(BrandPalette.secondaryText)
                 }
 
                 Spacer()
@@ -94,7 +98,8 @@ struct FavoritesView: View {
                 }
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(BrandPalette.primaryText)
+        .listRowBackground(BrandPalette.panel)
     }
 
     private func teams(for league: League) -> [TeamOption] {
