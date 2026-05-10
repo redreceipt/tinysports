@@ -9,12 +9,11 @@ private let canvas = CGSize(width: 396, height: 484)
 
 private enum Palette {
     static let black = NSColor(calibratedRed: 0, green: 0, blue: 0, alpha: 1)
-    static let panel = NSColor(calibratedRed: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1)
-    static let panelRaised = NSColor(calibratedRed: 41 / 255, green: 41 / 255, blue: 44 / 255, alpha: 1)
+    static let panel = NSColor(calibratedRed: 20 / 255, green: 20 / 255, blue: 22 / 255, alpha: 1)
     static let amber = NSColor(calibratedRed: 1, green: 176 / 255, blue: 0, alpha: 1)
     static let live = NSColor(calibratedRed: 50 / 255, green: 215 / 255, blue: 75 / 255, alpha: 1)
     static let white = NSColor.white
-    static let gray = NSColor(calibratedRed: 142 / 255, green: 142 / 255, blue: 147 / 255, alpha: 1)
+    static let muted = NSColor(calibratedWhite: 1, alpha: 0.55)
 }
 
 private struct TeamLine {
@@ -26,7 +25,6 @@ private struct TeamLine {
 private struct ScoreCard {
     let status: String
     let statusColor: NSColor
-    let isFavorite: Bool
     let teams: [TeamLine]
 }
 
@@ -42,13 +40,6 @@ private func fill(_ color: NSColor, in rect: CGRect, radius: CGFloat = 0) {
     } else {
         rect.fill()
     }
-}
-
-private func stroke(_ color: NSColor, in rect: CGRect, radius: CGFloat, lineWidth: CGFloat) {
-    let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-    path.lineWidth = lineWidth
-    color.setStroke()
-    path.stroke()
 }
 
 // swiftlint:disable:next function_parameter_count
@@ -78,16 +69,14 @@ private func text(
 }
 
 private func drawHeader(title: String, subtitle: String) {
-    fill(Palette.amber, in: topRect(xOffset: 24, yOffset: 32, width: 62, height: 30), radius: 15)
     text(
         title,
         xOffset: 24,
-        yOffset: 37,
+        yOffset: 38,
         width: 62,
         height: 16,
         font: .monospacedSystemFont(ofSize: 14, weight: .bold),
-        color: Palette.black,
-        alignment: .center
+        color: Palette.white
     )
     text(
         subtitle,
@@ -96,7 +85,7 @@ private func drawHeader(title: String, subtitle: String) {
         width: 196,
         height: 16,
         font: .monospacedSystemFont(ofSize: 13, weight: .regular),
-        color: Palette.gray
+        color: Palette.muted
     )
 }
 
@@ -104,39 +93,15 @@ private func drawCard(_ card: ScoreCard, yOffset: CGFloat) {
     let rect = topRect(xOffset: 24, yOffset: yOffset, width: 348, height: 142)
 
     fill(Palette.panel, in: rect, radius: 24)
-    stroke(
-        card.isFavorite ? Palette.amber : Palette.panelRaised,
-        in: rect,
-        radius: 24,
-        lineWidth: card.isFavorite ? 2 : 1
-    )
-    fill(
-        card.statusColor,
-        in: topRect(xOffset: 42, yOffset: yOffset + 24, width: 8, height: 8),
-        radius: 4
-    )
     text(
         card.status,
-        xOffset: 58,
+        xOffset: 42,
         yOffset: yOffset + 17,
         width: 190,
         height: 18,
         font: .monospacedSystemFont(ofSize: 14, weight: .semibold),
         color: card.statusColor
     )
-
-    if card.isFavorite {
-        text(
-            "FAV",
-            xOffset: 312,
-            yOffset: yOffset + 16,
-            width: 36,
-            height: 20,
-            font: .systemFont(ofSize: 12, weight: .semibold),
-            color: Palette.amber,
-            alignment: .right
-        )
-    }
 
     for (index, team) in card.teams.enumerated() {
         let rowY = yOffset + 50 + CGFloat(index * 42)
@@ -147,7 +112,7 @@ private func drawCard(_ card: ScoreCard, yOffset: CGFloat) {
             width: 88,
             height: 22,
             font: .monospacedSystemFont(ofSize: 23, weight: .semibold),
-            color: team.isLeader ? Palette.white : Palette.gray
+            color: team.isLeader ? Palette.white : Palette.muted
         )
         text(
             team.score,
@@ -156,7 +121,7 @@ private func drawCard(_ card: ScoreCard, yOffset: CGFloat) {
             width: 128,
             height: 36,
             font: .monospacedDigitSystemFont(ofSize: 39, weight: .bold),
-            color: team.isLeader ? Palette.amber : Palette.gray,
+            color: team.isLeader ? Palette.amber : Palette.muted,
             alignment: .right
         )
     }
@@ -187,7 +152,6 @@ try writePNG(named: "watch-scoreboard-live.png") {
         ScoreCard(
             status: "LIVE Q3 08:21",
             statusColor: Palette.live,
-            isFavorite: true,
             teams: [
                 TeamLine(abbreviation: "BUF", score: "17", isLeader: true),
                 TeamLine(abbreviation: "NE", score: "14", isLeader: false)
@@ -198,11 +162,10 @@ try writePNG(named: "watch-scoreboard-live.png") {
     drawCard(
         ScoreCard(
             status: "8:20 PM",
-            statusColor: Palette.gray,
-            isFavorite: false,
+            statusColor: Palette.muted,
             teams: [
-                TeamLine(abbreviation: "PHI", score: "0", isLeader: false),
-                TeamLine(abbreviation: "DAL", score: "0", isLeader: false)
+                TeamLine(abbreviation: "PHI", score: "", isLeader: false),
+                TeamLine(abbreviation: "DAL", score: "", isLeader: false)
             ]
         ),
         yOffset: 246
@@ -215,7 +178,6 @@ try writePNG(named: "watch-scoreboard-final.png") {
         ScoreCard(
             status: "FINAL",
             statusColor: Palette.amber,
-            isFavorite: false,
             teams: [
                 TeamLine(abbreviation: "NY", score: "109", isLeader: false),
                 TeamLine(abbreviation: "BOS", score: "114", isLeader: true)
@@ -227,7 +189,6 @@ try writePNG(named: "watch-scoreboard-final.png") {
         ScoreCard(
             status: "LIVE Q4 04:12",
             statusColor: Palette.live,
-            isFavorite: true,
             teams: [
                 TeamLine(abbreviation: "LAL", score: "101", isLeader: true),
                 TeamLine(abbreviation: "GS", score: "98", isLeader: false)
@@ -255,7 +216,7 @@ try writePNG(named: "watch-favorites.png") {
         width: 220,
         height: 18,
         font: .systemFont(ofSize: 16, weight: .medium),
-        color: Palette.gray
+        color: Palette.muted
     )
     text(
         "NFL",
@@ -287,7 +248,7 @@ try writePNG(named: "watch-favorites.png") {
             width: 80,
             height: 16,
             font: .monospacedSystemFont(ofSize: 12, weight: .regular),
-            color: Palette.gray
+            color: Palette.muted
         )
         text(
             index < 2 ? "FAV" : "ADD",
@@ -296,7 +257,7 @@ try writePNG(named: "watch-favorites.png") {
             width: 42,
             height: 18,
             font: .systemFont(ofSize: 12, weight: .semibold),
-            color: index < 2 ? Palette.amber : Palette.gray,
+            color: Palette.muted,
             alignment: .right
         )
     }

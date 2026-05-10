@@ -26,7 +26,7 @@ struct FavoritesView: View {
             } else {
                 Text("No teams found")
                     .font(.footnote)
-                    .foregroundStyle(BrandPalette.secondaryText)
+                    .foregroundStyle(BrandPalette.primaryText.opacity(0.55))
             }
         }
         .navigationTitle("Favorites")
@@ -46,7 +46,7 @@ struct FavoritesView: View {
                     .frame(width: 20)
 
                 Text(searchText.isEmpty ? "Search" : searchText)
-                    .foregroundStyle(searchText.isEmpty ? BrandPalette.secondaryText : BrandPalette.primaryText)
+                    .foregroundStyle(searchText.isEmpty ? BrandPalette.primaryText.opacity(0.55) : BrandPalette.primaryText)
 
                 Spacer()
             }
@@ -87,14 +87,14 @@ struct FavoritesView: View {
 
                     Text(team.id)
                         .font(.caption2)
-                        .foregroundStyle(BrandPalette.secondaryText)
+                        .foregroundStyle(BrandPalette.primaryText.opacity(0.55))
                 }
 
                 Spacer()
 
                 if favoritesStore.isFavorite(teamID: team.id, in: league) {
                     Image(systemName: "star.fill")
-                        .foregroundStyle(BrandPalette.favorite)
+                        .foregroundStyle(BrandPalette.primaryText.opacity(0.55))
                 }
             }
         }

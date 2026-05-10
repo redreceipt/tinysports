@@ -60,13 +60,13 @@ struct ScoreboardView: View {
         } else if games.isEmpty {
             Text(scoresStore.emptyMessage(for: dayOffset))
                 .font(.footnote)
-                .foregroundStyle(BrandPalette.secondaryText)
+                .foregroundStyle(BrandPalette.primaryText.opacity(0.55))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(BrandPalette.background)
         } else {
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: 7) {
                     scoreboardHeader(games: games)
                     rows(games: games, favorites: favorites)
                 }
@@ -79,17 +79,14 @@ struct ScoreboardView: View {
     }
 
     private func scoreboardHeader(games: [GameSummary]) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text(scoresStore.selectedLeague.title)
                 .font(.caption2.monospaced().weight(.bold))
-                .foregroundStyle(BrandPalette.background)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(BrandPalette.accent, in: Capsule())
+                .foregroundStyle(BrandPalette.primaryText)
 
             Text(summaryText(for: games))
                 .font(.caption2.monospaced())
-                .foregroundStyle(BrandPalette.secondaryText)
+                .foregroundStyle(BrandPalette.primaryText.opacity(0.55))
 
             Spacer(minLength: 0)
         }
@@ -124,12 +121,8 @@ private struct GameRowView: View {
     let highlighted: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 5, height: 5)
-
                 Text(statusLabel)
                     .font(.caption2.monospaced().weight(.semibold))
                     .foregroundStyle(statusColor)
@@ -141,7 +134,7 @@ private struct GameRowView: View {
                 if highlighted {
                     Image(systemName: "star.fill")
                         .font(.caption2)
-                        .foregroundStyle(BrandPalette.favorite)
+                        .foregroundStyle(BrandPalette.primaryText.opacity(0.45))
                 }
             }
 
@@ -156,13 +149,6 @@ private struct GameRowView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(BrandPalette.panel)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(
-                    highlighted ? BrandPalette.favorite : BrandPalette.panelRaised,
-                    lineWidth: highlighted ? 1.5 : 1
-                )
-        )
         .accessibilityElement(children: .combine)
     }
 
@@ -171,7 +157,7 @@ private struct GameRowView: View {
         case .scheduled:
             return game.statusText
         case .live:
-            return "LIVE \(game.statusText)"
+            return "LIVE  \(game.statusText)"
         case .final:
             return "FINAL"
         }
@@ -180,11 +166,11 @@ private struct GameRowView: View {
     private var statusColor: Color {
         switch game.status {
         case .scheduled:
-            return BrandPalette.secondaryText
+            return BrandPalette.primaryText.opacity(0.48)
         case .live:
             return BrandPalette.live
         case .final:
-            return BrandPalette.accent
+            return BrandPalette.primaryText.opacity(0.68)
         }
     }
 
@@ -192,24 +178,36 @@ private struct GameRowView: View {
         HStack(spacing: 8) {
             Text(team.abbreviation.uppercased())
                 .font(.headline.monospaced().weight(.semibold))
-                .foregroundStyle(isLeader ? BrandPalette.primaryText : BrandPalette.secondaryText)
+                .foregroundStyle(teamTextColor(isLeader: isLeader))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
                 .frame(width: 48, alignment: .leading)
 
             Spacer(minLength: 0)
 
-            Text("\(team.score)")
+            Text(scoreText(for: team))
                 .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(scoreColor(isLeader: isLeader))
                 .contentTransition(.numericText())
         }
     }
 
-    private func scoreColor(isLeader: Bool) -> Color {
-        guard game.status != .scheduled else { return BrandPalette.secondaryText }
+    private func teamTextColor(isLeader: Bool) -> Color {
+        if game.status == .scheduled {
+            return BrandPalette.primaryText.opacity(0.72)
+        }
 
-        return isLeader ? BrandPalette.accent : BrandPalette.secondaryText
+        return isLeader ? BrandPalette.primaryText : BrandPalette.primaryText.opacity(0.62)
+    }
+
+    private func scoreText(for team: TeamScore) -> String {
+        game.status == .scheduled ? "" : "\(team.score)"
+    }
+
+    private func scoreColor(isLeader: Bool) -> Color {
+        guard game.status != .scheduled else { return BrandPalette.primaryText.opacity(0.35) }
+
+        return isLeader ? BrandPalette.accent : BrandPalette.primaryText.opacity(0.52)
     }
 }
 
