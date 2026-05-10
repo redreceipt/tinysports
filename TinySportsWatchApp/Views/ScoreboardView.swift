@@ -82,7 +82,7 @@ struct ScoreboardView: View {
         HStack(spacing: 8) {
             Text(scoresStore.selectedLeague.title)
                 .font(.caption2.monospaced().weight(.bold))
-                .foregroundStyle(BrandPalette.primaryText)
+                .foregroundStyle(BrandPalette.accent)
 
             Text(summaryText(for: games))
                 .font(.caption2.monospaced())
@@ -134,7 +134,7 @@ private struct GameRowView: View {
                 if highlighted {
                     Image(systemName: "star.fill")
                         .font(.caption2)
-                        .foregroundStyle(BrandPalette.primaryText.opacity(0.45))
+                        .foregroundStyle(BrandPalette.accent)
                 }
             }
 
@@ -157,7 +157,7 @@ private struct GameRowView: View {
         case .scheduled:
             return game.statusText
         case .live:
-            return "LIVE  \(game.statusText)"
+            return game.displayClock.isEmpty ? "LIVE" : "LIVE  \(game.displayClock)"
         case .final:
             return "FINAL"
         }

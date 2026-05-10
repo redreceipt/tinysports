@@ -55,15 +55,26 @@ private func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: C
     CGColor(red: red / 255, green: green / 255, blue: blue / 255, alpha: alpha)
 }
 
-private func fillRoundedRect(
-    _ rect: CGRect,
-    radius: CGFloat,
+private func fillDot(originX: CGFloat, originY: CGFloat, size: CGFloat, color: CGColor, in context: CGContext) {
+    context.setFillColor(color)
+    context.fillEllipse(in: CGRect(x: originX, y: originY, width: size, height: size))
+}
+
+private func drawDotLetter(
+    origin: CGPoint,
+    pattern: [String],
+    dotSize: CGFloat,
+    gap: CGFloat,
     color: CGColor,
     in context: CGContext
 ) {
-    context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
-    context.setFillColor(color)
-    context.fillPath()
+    for (row, values) in pattern.enumerated() {
+        for (column, value) in values.enumerated() where value == "1" {
+            let originX = origin.x + CGFloat(column) * (dotSize + gap)
+            let originY = origin.y + CGFloat(row) * (dotSize + gap)
+            fillDot(originX: originX, originY: originY, size: dotSize, color: color, in: context)
+        }
+    }
 }
 
 private func renderIcon(pixels: Int, to url: URL) throws {
@@ -85,23 +96,56 @@ private func renderIcon(pixels: Int, to url: URL) throws {
     context.setFillColor(color(0, 0, 0))
     context.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
 
-    let panel = color(18, 18, 20)
-    let row = color(34, 34, 36)
     let primary = color(255, 176, 0)
-    let accent = color(255, 176, 0)
+    let dimDot = color(255, 176, 0, 0.22)
+    let dotSize: CGFloat = 48
+    let gap: CGFloat = 20
 
-    fillRoundedRect(CGRect(x: 154, y: 154, width: 716, height: 716), radius: 132, color: panel, in: context)
-    fillRoundedRect(CGRect(x: 216, y: 250, width: 592, height: 28), radius: 14, color: row, in: context)
-    fillRoundedRect(CGRect(x: 216, y: 730, width: 592, height: 18), radius: 9, color: accent, in: context)
+    for row in 0 ..< 7 {
+        for column in 0 ..< 13 {
+            fillDot(
+                originX: 92 + CGFloat(column) * (dotSize + gap),
+                originY: 274 + CGFloat(row) * (dotSize + gap),
+                size: 10,
+                color: dimDot,
+                in: context
+            )
+        }
+    }
 
-    fillRoundedRect(CGRect(x: 252, y: 606, width: 220, height: 54), radius: 18, color: primary, in: context)
-    fillRoundedRect(CGRect(x: 335, y: 342, width: 54, height: 318), radius: 18, color: primary, in: context)
+    drawDotLetter(
+        origin: CGPoint(x: 190, y: 274),
+        pattern: [
+            "00100",
+            "00100",
+            "00100",
+            "00100",
+            "00100",
+            "00100",
+            "11111"
+        ],
+        dotSize: dotSize,
+        gap: gap,
+        color: primary,
+        in: context
+    )
 
-    fillRoundedRect(CGRect(x: 538, y: 606, width: 214, height: 54), radius: 18, color: primary, in: context)
-    fillRoundedRect(CGRect(x: 538, y: 510, width: 54, height: 112), radius: 18, color: primary, in: context)
-    fillRoundedRect(CGRect(x: 538, y: 483, width: 214, height: 54), radius: 18, color: primary, in: context)
-    fillRoundedRect(CGRect(x: 698, y: 390, width: 54, height: 112), radius: 18, color: primary, in: context)
-    fillRoundedRect(CGRect(x: 538, y: 342, width: 214, height: 54), radius: 18, color: primary, in: context)
+    drawDotLetter(
+        origin: CGPoint(x: 548, y: 274),
+        pattern: [
+            "11111",
+            "10000",
+            "10000",
+            "11111",
+            "00001",
+            "00001",
+            "11111"
+        ],
+        dotSize: dotSize,
+        gap: gap,
+        color: primary,
+        in: context
+    )
 
     guard let image = context.makeImage(),
           let destination = CGImageDestinationCreateWithURL(

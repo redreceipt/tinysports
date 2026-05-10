@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 private let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 private let outputDirectory = root.appendingPathComponent("metadata/screenshots")
-private let canvas = CGSize(width: 396, height: 484)
+private let canvas = CGSize(width: 416, height: 496)
 
 private enum Palette {
     static let black = NSColor(calibratedRed: 0, green: 0, blue: 0, alpha: 1)
@@ -128,16 +128,31 @@ private func drawCard(_ card: ScoreCard, yOffset: CGFloat) {
 }
 
 private func writePNG(named fileName: String, draw: () -> Void) throws {
-    let image = NSImage(size: canvas)
-    image.lockFocus()
+    guard let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: Int(canvas.width),
+        pixelsHigh: Int(canvas.height),
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+    ) else {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    bitmap.size = canvas
+
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
     Palette.black.setFill()
     NSRect(origin: .zero, size: canvas).fill()
     draw()
-    image.unlockFocus()
+    NSGraphicsContext.restoreGraphicsState()
 
-    guard let tiff = image.tiffRepresentation,
-          let bitmap = NSBitmapImageRep(data: tiff),
-          let data = bitmap.representation(using: .png, properties: [:]) else {
+    guard let data = bitmap.representation(using: .png, properties: [:]) else {
         throw CocoaError(.fileWriteUnknown)
     }
 
