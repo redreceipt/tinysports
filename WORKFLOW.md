@@ -37,4 +37,5 @@ Rules:
   - Always paste the actual `npm test` / `xcodebuild` output. Never leave `## Proof` empty.
 - Keep proof artifacts out of Git. Branch `symphony/{{ issue.identifier }}-<slug>`, open the PR with `gh pr create`, link the issue, paste proof in `## Proof`.
 - If the issue is already fixed, is a duplicate, or has no actionable scope, say so on the issue and stop without a PR.
+- If you discover the issue depends on something outside this repo, apply the `blocked` label, comment what is needed, and stop without a PR.
 - Unattended session: do not ask for follow-ups. Only stop for a true external blocker (missing credential, unavailable device/simulator) and report it on the issue.

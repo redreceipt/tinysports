@@ -10,6 +10,11 @@ ROOT="${SYMPHONY_WORKSPACE_ROOT:-$HOME/code/symphony-workspaces/tinysports}"
 LABELS="${SYMPHONY_LABELS:-}" # e.g. "bug"; empty = all open issues
 mkdir -p "$ROOT"
 
+triage() {
+  # pi owns labeling: marks bugs, (un)blocks issues with a comment. One pass.
+  (cd "$ROOT" && pi -p "Triage open issues in $REPO with gh. For each: add label \`bug\` if it reports broken behavior (remove it if clearly a feature request); add \`blocked\` with a comment naming the blocker if the issue states a dependency or wait; remove \`blocked\` with a comment when its reason is resolved. Use \`gh issue edit\`. Do not write code, open PRs, or touch anything else.") || echo "triage failed, continuing"
+}
+
 cleanup() {
   # Drop workspaces whose issue is closed; keeps disk bounded across runs.
   for n in $(gh issue list --repo "$REPO" --state closed --limit 100 --json number --jq '.[].number'); do
@@ -57,6 +62,7 @@ $prompt") || echo "pi failed for GH-$n"
 }
 
 cleanup
+triage
 
 for n in $(issues "$@"); do
   if has_open_pr "$n"; then
