@@ -1,5 +1,4 @@
-import { normalizeTeams } from "./lib/normalize.js";
-import { fetchLeagueTeams } from "./lib/upstream.js";
+import { getProvider } from "./lib/provider.js";
 
 const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb"]);
 const CACHE_CONTROL = "s-maxage=86400, stale-while-revalidate=604800";
@@ -22,8 +21,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const payload = await fetchLeagueTeams(league);
-    const normalized = normalizeTeams(payload, league);
+    const provider = getProvider();
+    const payload = await provider.fetchLeagueTeams(league);
+    const normalized = provider.normalizeTeams(payload, league);
 
     res.setHeader("Cache-Control", CACHE_CONTROL);
     return json(res, 200, normalized);

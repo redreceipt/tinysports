@@ -39,6 +39,22 @@ The API exposes:
 - `GET /api/scores?league=nfl`
 - `GET /api/scores?league=nba`
 
+### Sports data provider
+
+The API handlers (`api/scores.js`, `api/teams.js`) never call ESPN directly.
+They resolve a provider via `getProvider()` in `api/lib/provider.js`, which
+selects the active provider from the `SPORTS_PROVIDER` environment variable
+(defaults to `"espn"`). The ESPN implementation (fetch + normalize) lives in
+`api/lib/providers/espn.js`; shared ESPN normalization helpers live in
+`api/lib/normalize.js`. `api/lib/upstream.js` is a backward-compatible
+re-export shim over the ESPN provider.
+
+To swap in a paid feed: add `api/lib/providers/<name>.js` exporting the same
+provider shape (`fetchLeagueScoreboard`, `fetchLeagueTeams`,
+`normalizeScoreboard`, `normalizeTeams` — see the comment at the top of
+`api/lib/provider.js`), register it in the `providers` map there, and set
+`SPORTS_PROVIDER=<name>`. No handler changes needed.
+
 Production is currently deployed at `https://tinysports-beta.vercel.app/api/`.
 
 ### Tests
