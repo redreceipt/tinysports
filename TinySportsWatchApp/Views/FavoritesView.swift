@@ -2,16 +2,18 @@ import SwiftUI
 
 struct FavoritesView: View {
     @ObservedObject var favoritesStore: FavoritesStore
+    @ObservedObject var catalogStore: TeamCatalogStore
     let teamsService: any TeamsFetching
 
     @State private var searchText = ""
-    @State private var remoteTeams: [League: [TeamOption]] = [:]
 
     init(
         favoritesStore: FavoritesStore,
+        catalogStore: TeamCatalogStore,
         teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
     ) {
         self.favoritesStore = favoritesStore
+        self.catalogStore = catalogStore
         self.teamsService = teamsService
     }
 
@@ -32,7 +34,7 @@ struct FavoritesView: View {
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await loadRemoteTeams()
+            await catalogStore.load(service: teamsService)
         }
     }
 
@@ -98,33 +100,8 @@ struct FavoritesView: View {
     }
 
     private func teams(for league: League) -> [TeamOption] {
-        let teams = remoteTeams[league] ?? TeamCatalog.teams(for: league)
+        let teams = catalogStore.teams(for: league) ?? TeamCatalog.teams(for: league)
 
         return TeamCatalog.teams(teams, matching: searchText)
-    }
-
-    private func loadRemoteTeams() async {
-        var loadedTeams: [League: [TeamOption]] = [:]
-
-        await withTaskGroup(of: (League, [TeamOption]?).self) { group in
-            for league in League.allCases {
-                group.addTask {
-                    do {
-                        let response = try await teamsService.fetchTeams(for: league)
-                        return (league, response.teams)
-                    } catch {
-                        return (league, nil)
-                    }
-                }
-            }
-
-            for await (league, teams) in group {
-                if let teams {
-                    loadedTeams[league] = teams
-                }
-            }
-        }
-
-        remoteTeams = loadedTeams
     }
 }

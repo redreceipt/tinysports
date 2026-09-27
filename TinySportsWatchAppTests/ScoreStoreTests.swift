@@ -802,6 +802,34 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
+    private actor CountingTeamsService: TeamsFetching {
+        private(set) var calls: [League] = []
+
+        func fetchTeams(for league: League) async throws -> TeamCatalogResponse {
+            calls.append(league)
+            return TeamCatalogResponse(
+                league: league,
+                updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                teams: TeamCatalog.teams(for: league)
+            )
+        }
+
+        func callCount() -> Int { calls.count }
+    }
+
+    func testTeamCatalogStoreLoadsOnceAcrossOpens() async {
+        let service = CountingTeamsService()
+        let store = TeamCatalogStore()
+
+        await store.load(service: service)
+        await store.load(service: service)
+        await store.load(service: service)
+
+        let callCount = await service.callCount()
+        XCTAssertEqual(callCount, League.allCases.count)
+        XCTAssertEqual(store.teams(for: .nfl)?.count, TeamCatalog.teams(for: .nfl).count)
+    }
+
     func testScoreboardShortDateStringUsesEasternTimezoneForFormatting() {
         var calendar = Calendar.scoreboard
         calendar.timeZone = TimeZone(identifier: "America/New_York")!

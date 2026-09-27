@@ -6,6 +6,7 @@ struct TinySportsApp: App {
 
     @StateObject private var favoritesStore: FavoritesStore
     @StateObject private var scoresStore: ScoresStore
+    @StateObject private var catalogStore: TeamCatalogStore
 
     init() {
         let favoritesStore = FavoritesStore()
@@ -13,11 +14,12 @@ struct TinySportsApp: App {
 
         _favoritesStore = StateObject(wrappedValue: favoritesStore)
         _scoresStore = StateObject(wrappedValue: ScoresStore(service: service))
+        _catalogStore = StateObject(wrappedValue: TeamCatalogStore())
     }
 
     var body: some Scene {
         WindowGroup {
-            RootTabView(scoresStore: scoresStore, favoritesStore: favoritesStore)
+            RootTabView(scoresStore: scoresStore, favoritesStore: favoritesStore, catalogStore: catalogStore)
                 .task {
                     scoresStore.setActive(scenePhase == .active)
                     await scoresStore.refreshVisibleRange()
