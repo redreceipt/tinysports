@@ -175,6 +175,10 @@ test("normalizeScoreboard flattens UFC fight cards to one game per fight", async
   assert.equal(result.games[0].status, "final");
   assert.equal(result.games[0].homeTeam.name, "Yazmin Jauregui");
   assert.equal(result.games[0].awayTeam.name, "Vanessa Demopoulos");
+  assert.equal(result.games[0].homeTeam.winner, true);
+  assert.equal(result.games[0].awayTeam.winner, false);
+  assert.equal(result.games[0].homeTeam.id, "5063403");
+  assert.equal(result.games[0].awayTeam.id, "4683395");
   assert.equal(result.games[1].status, "scheduled");
 });
 

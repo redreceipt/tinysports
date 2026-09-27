@@ -8,6 +8,9 @@ final class FavoritesStore: ObservableObject {
     @Published private(set) var cfbFavorites: Set<String>
     @Published private(set) var cbbFavorites: Set<String>
     @Published private(set) var ufcFavorites: Set<String>
+    // Display names for favorites whose ids are not human-readable
+    // (UFC fighters are keyed by stable ESPN competitor id).
+    @Published private(set) var favoriteNames: [String: String]
 
     private let userDefaults: UserDefaults
 
@@ -19,6 +22,7 @@ final class FavoritesStore: ObservableObject {
         cfbFavorites = FavoritesStore.loadFavorites(forKey: "favorites.cfb", userDefaults: userDefaults)
         cbbFavorites = FavoritesStore.loadFavorites(forKey: "favorites.cbb", userDefaults: userDefaults)
         ufcFavorites = FavoritesStore.loadFavorites(forKey: "favorites.ufc", userDefaults: userDefaults)
+        favoriteNames = (userDefaults.dictionary(forKey: "favorites.names") as? [String: String]) ?? [:]
     }
 
     func favorites(for league: League) -> Set<String> {
@@ -42,8 +46,25 @@ final class FavoritesStore: ObservableObject {
         favorites(for: league).contains(teamID)
     }
 
-    func toggle(teamID: String, in league: League) {
-        set(teamID: teamID, selected: !isFavorite(teamID: teamID, in: league), in: league)
+    func toggle(teamID: String, name: String? = nil, in league: League) {
+        let selecting = !isFavorite(teamID: teamID, in: league)
+
+        if selecting, let name {
+            favoriteNames[namesKey(teamID, in: league)] = name
+        } else if !selecting {
+            favoriteNames.removeValue(forKey: namesKey(teamID, in: league))
+        }
+
+        userDefaults.set(favoriteNames, forKey: "favorites.names")
+        set(teamID: teamID, selected: selecting, in: league)
+    }
+
+    func favoriteName(for teamID: String, in league: League) -> String? {
+        favoriteNames[namesKey(teamID, in: league)]
+    }
+
+    private func namesKey(_ teamID: String, in league: League) -> String {
+        "\(league.rawValue):\(teamID)"
     }
 
     func set(teamID: String, selected: Bool, in league: League) {

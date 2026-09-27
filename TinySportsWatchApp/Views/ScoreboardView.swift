@@ -91,7 +91,9 @@ private struct GameRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(game.statusText)
+                // Scheduled UFC bouts share the card start time, which is not a
+                // per-fight kickoff, so label them instead of repeating one time.
+                Text(league == .ufc && game.status == .scheduled ? GameStatus.scheduled.label : game.statusText)
                     .font(.caption2.monospaced())
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
@@ -133,17 +135,22 @@ private struct GameRowView: View {
 
     private func fighterLine(_ fighter: TeamScore) -> some View {
         let isFavorite = favoritesStore.isFavorite(teamID: fighter.id, in: league)
+        // Winner/loser styling mirrors the team-row leader convention; unknown stays neutral.
+        let won = game.status == .final && fighter.winner == true
+        let lost = game.status == .final && fighter.winner == false
 
         return HStack(spacing: 8) {
             Text(fighter.name)
                 .font(.headline)
+                .fontWeight(won ? .semibold : nil)
+                .foregroundStyle(lost ? .secondary : .primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
 
             Spacer()
 
             Button {
-                favoritesStore.toggle(teamID: fighter.id, in: league)
+                favoritesStore.toggle(teamID: fighter.id, name: fighter.name, in: league)
             } label: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.caption)

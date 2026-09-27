@@ -29,10 +29,12 @@ function normalizeTeam(team) {
     const abbreviation = athlete.shortName || athlete.abbreviation || initialsOf(athlete.displayName || athlete.fullName) || "TBD";
 
     return {
-      id: abbreviation,
+      // Stable ESPN competitor id for identity (shortNames like "V. Demopoulos" can collide).
+      id: team?.id || athlete?.id || abbreviation,
       name: athlete.displayName || athlete.fullName || athlete.shortName || abbreviation,
       abbreviation,
-      score: Number.parseInt(team?.score ?? "0", 10) || 0
+      score: Number.parseInt(team?.score ?? "0", 10) || 0,
+      winner: team?.winner === true
     };
   }
 
@@ -42,7 +44,8 @@ function normalizeTeam(team) {
     id: abbreviation,
     name: team?.team?.displayName || team?.team?.shortDisplayName || abbreviation,
     abbreviation,
-    score: Number.parseInt(team?.score ?? "0", 10) || 0
+    score: Number.parseInt(team?.score ?? "0", 10) || 0,
+    winner: team?.winner === true
   };
 }
 

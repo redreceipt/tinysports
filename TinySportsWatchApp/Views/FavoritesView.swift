@@ -74,7 +74,7 @@ struct FavoritesView: View {
 
     private func teamRow(_ team: TeamOption, league: League) -> some View {
         Button {
-            favoritesStore.toggle(teamID: team.id, in: league)
+            favoritesStore.toggle(teamID: team.id, name: team.name, in: league)
         } label: {
             HStack {
                 VStack(alignment: .leading) {
@@ -112,7 +112,9 @@ struct FavoritesView: View {
     }
 
     private func favoriteOptions(for league: League) -> [TeamOption] {
-        favoritesStore.favorites(for: league).map { TeamOption(id: $0, name: $0) }.sorted { $0.name < $1.name }
+        favoritesStore.favorites(for: league).map {
+            TeamOption(id: $0, name: favoritesStore.favoriteName(for: $0, in: league) ?? $0)
+        }.sorted { $0.name < $1.name }
     }
 
     private func loadRemoteTeams() async {

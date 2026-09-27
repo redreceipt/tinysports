@@ -264,8 +264,14 @@ enum MockData {
                     status: .final,
                     startTime: gameDate(hour: 22, minute: 0, on: baseDate, calendar: calendar),
                     displayClock: "Final",
-                    homeTeam: TeamScore(id: "Jauregui", name: "Yazmin Jauregui", abbreviation: "Jauregui", score: 0),
-                    awayTeam: TeamScore(id: "Demopoulos", name: "V. Demopoulos", abbreviation: "Demopoulos", score: 0)
+                    homeTeam: TeamScore(
+                        id: "Jauregui", name: "Yazmin Jauregui", abbreviation: "Jauregui",
+                        score: 0, winner: true
+                    ),
+                    awayTeam: TeamScore(
+                        id: "Demopoulos", name: "V. Demopoulos", abbreviation: "Demopoulos",
+                        score: 0, winner: false
+                    )
                 )
             ]
         case 0:
