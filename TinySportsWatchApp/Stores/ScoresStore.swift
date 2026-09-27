@@ -115,7 +115,8 @@ final class ScoresStore: ObservableObject {
         for entry in cached.values {
             // ponytail: day offsets are relative to the cache day; drop cross-day entries instead of remapping dates.
             guard Calendar.scoreboard.isDate(entry.cachedAt, inSameDayAs: now) else { continue }
-            guard now.timeIntervalSince(entry.cachedAt) <= cacheTTL(for: entry.response, dayOffset: entry.dayOffset) else {
+            guard now.timeIntervalSince(entry.cachedAt)
+                <= cacheTTL(for: entry.response, dayOffset: entry.dayOffset) else {
                 continue
             }
 
