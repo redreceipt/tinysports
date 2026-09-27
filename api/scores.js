@@ -70,7 +70,10 @@ export default async function handler(req, res) {
 
     res.setHeader("Cache-Control", cacheControlForScoreboard(normalized, date));
     return json(res, 200, normalized);
-  } catch {
+  } catch (error) {
+    if (process.env.TINYSPORTS_DIAGNOSTICS !== "off") {
+      console.error(`[tinysports scores] league=${league} failed:`, error instanceof Error ? error.message : error);
+    }
     return json(res, 502, {
       error: "Unable to load scores right now."
     });

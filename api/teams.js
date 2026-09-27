@@ -27,7 +27,10 @@ export default async function handler(req, res) {
 
     res.setHeader("Cache-Control", CACHE_CONTROL);
     return json(res, 200, normalized);
-  } catch {
+  } catch (error) {
+    if (process.env.TINYSPORTS_DIAGNOSTICS !== "off") {
+      console.error(`[tinysports teams] league=${league} failed:`, error instanceof Error ? error.message : error);
+    }
     return json(res, 502, {
       error: "Unable to load teams right now."
     });
