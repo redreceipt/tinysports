@@ -127,18 +127,35 @@ final class ScoresStore: ObservableObject {
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
         let selectedLeague = selectedLeague
         let selectedDayOffset = selectedDayOffset
-        let dayOffsets = refreshDayOffsets
+
+        // ponytail: staged fetch — selected day first (broad ESPN default only covers the
+        // current week, so the -1...7 window is still needed to find the first available
+        // day, but only when today is empty). Neighbors otherwise load on demand via
+        // selectedDayOffset.didSet.
+        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: showSpinnerForSelectedDay)
+
+        guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
+
+        if selectedDayOffset == Self.defaultSelectedDayOffset,
+           games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty {
+            await refreshFirstAvailableSearchWindow(league: selectedLeague)
+
+            guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
+        }
+
+        await selectFirstAvailableDayIfNeeded()
+    }
+
+    private func refreshFirstAvailableSearchWindow(league: League) async {
+        let dayOffsets = [Self.defaultPreviousDayOffset] + Self.defaultFutureDayOffsets
 
         await withTaskGroup(of: Void.self) { group in
             for dayOffset in dayOffsets {
                 group.addTask { [weak self] in
-                    let showSpinner = showSpinnerForSelectedDay && dayOffset == selectedDayOffset
-                    await self?.refresh(league: selectedLeague, dayOffset: dayOffset, showSpinner: showSpinner)
+                    await self?.refresh(league: league, dayOffset: dayOffset)
                 }
             }
         }
-
-        await selectFirstAvailableDayIfNeeded()
     }
 
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
@@ -300,21 +317,6 @@ final class ScoresStore: ObservableObject {
         return !nonTodayOffsets.contains {
             !games(for: selectedLeague, dayOffset: $0).isEmpty
         }
-    }
-
-    private var refreshDayOffsets: [Int] {
-        var offsets = Set([Self.defaultPreviousDayOffset, Self.defaultSelectedDayOffset] + Self.defaultFutureDayOffsets)
-        offsets.insert(selectedDayOffset)
-
-        if let discoveredPreviousDayOffset {
-            offsets.insert(discoveredPreviousDayOffset)
-        }
-
-        if let discoveredFutureDayOffset {
-            offsets.insert(discoveredFutureDayOffset)
-        }
-
-        return offsets.sorted()
     }
 
     private var previousDayOffsetForDisplay: Int {
