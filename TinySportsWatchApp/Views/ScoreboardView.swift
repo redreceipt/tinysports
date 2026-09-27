@@ -123,6 +123,8 @@ private struct GameRowView: View {
             Text(team.abbreviation)
                 .font(.headline.monospaced())
                 .foregroundStyle(isLeader ? .primary : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .frame(width: 40, alignment: .leading)
 
             Spacer()
