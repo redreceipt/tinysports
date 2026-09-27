@@ -67,7 +67,7 @@ Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/
 SYMPHONY_LABELS="bug" ./symphony-pi.sh  # only `bug`-labeled issues
 ```
 
-How it works: `symphony-pi.sh` lists open issues with `gh`, clones/updates `~/code/symphony-workspaces/tinysports/GH-<n>` (override with `SYMPHONY_WORKSPACE_ROOT`), runs `pi -p` with the issue + `WORKFLOW.md` prompt, then pushes branch `symphony/GH-<n>` and opens a PR. Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
+How it works: `symphony-pi.sh` lists open issues with `gh`, ensures a workspace at `~/code/symphony-workspaces/tinysports/GH-<n>` (override with `SYMPHONY_WORKSPACE_ROOT`), and runs `pi -p` with the issue + `WORKFLOW.md` prompt. pi owns the implementation: branch, commits, and PR. Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
 
 ## TestFlight
 
