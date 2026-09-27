@@ -21,6 +21,10 @@ function currentEasternDateString(now = new Date()) {
   }).format(now).replaceAll("-", "");
 }
 
+function shiftEasternDateString(offsetDays, now = new Date()) {
+  return currentEasternDateString(new Date(now.getTime() + offsetDays * 86400000));
+}
+
 function eventWithState(state) {
   return {
     id: `event-${state}`,
@@ -187,14 +191,98 @@ test("handler uses a moderate cache header for scheduled games today", async () 
 });
 
 test("handler uses today cache header for date ranges containing today", async () => {
-  const today = currentEasternDateString();
   const response = await runHandlerWithPayload(
     { events: [eventWithState("pre")] },
-    { league: "nba", date: `20200101-${today}` }
+    { league: "nba", date: `${shiftEasternDateString(-2)}-${shiftEasternDateString(2)}` }
   );
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["Cache-Control"], "s-maxage=120, stale-while-revalidate=300");
+});
+
+test("handler rejects oversized date ranges", async () => {
+  const response = createResponseRecorder();
+
+  await handler({ method: "GET", query: { league: "nba", date: "20200101-20200301" } }, response);
+
+  assert.equal(response.statusCode, 400);
+  assert.match(response.body, /yyyymmdd/i);
+});
+
+test("handler merges per-day games for date ranges", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    async json() {
+      const dates = url.searchParams.get("dates");
+      return { events: [{ ...eventWithState("post"), id: `game-${dates}` }] };
+    }
+  });
+
+  try {
+    const response = createResponseRecorder();
+    await handler({ method: "GET", query: { league: "nfl", date: "20200101-20200102" } }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(response.body).games.map((game) => game.id), ["game-20200101", "game-20200102"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fetchLeagueScoreboard fans date ranges out into per-day requests", async () => {
+  const requestedDates = [];
+
+  const result = await fetchLeagueScoreboard(
+    "nfl",
+    { date: "20260920-20260922" },
+    async (url) => {
+      const dates = url.searchParams.get("dates");
+      requestedDates.push(dates);
+      return {
+        ok: true,
+        async json() {
+          return { events: [{ id: `game-${dates}` }] };
+        }
+      };
+    }
+  );
+
+  assert.deepEqual(requestedDates, ["20260920", "20260921", "20260922"]);
+  assert.deepEqual(result.events.map((event) => event.id), ["game-20260920", "game-20260921", "game-20260922"]);
+});
+
+test("fetchLeagueScoreboard normalizes reversed ranges and dedupes games", async () => {
+  const requestedDates = [];
+
+  const result = await fetchLeagueScoreboard(
+    "nba",
+    { date: "20260922-20260920" },
+    async (url) => {
+      requestedDates.push(url.searchParams.get("dates"));
+      return {
+        ok: true,
+        async json() {
+          return { events: [{ id: "same-game" }] };
+        }
+      };
+    }
+  );
+
+  assert.deepEqual(requestedDates, ["20260920", "20260921", "20260922"]);
+  assert.deepEqual(result.events.map((event) => event.id), ["same-game"]);
+});
+
+test("fetchLeagueScoreboard rejects oversized and impossible ranges", async () => {
+  const okFetch = async () => ({
+    ok: true,
+    async json() {
+      return { events: [] };
+    }
+  });
+
+  await assert.rejects(fetchLeagueScoreboard("nfl", { date: "20200101-20200301" }, okFetch), /Invalid date/);
+  await assert.rejects(fetchLeagueScoreboard("nfl", { date: "20261301-20261305" }, okFetch), /Invalid date/);
 });
 
 test("handler uses a long cache header for historical final scoreboards", async () => {
@@ -240,30 +328,35 @@ test("fetchLeagueScoreboard omits dates for default scoreboards", async () => {
 
 test("fetchLeagueScoreboard includes CFB postseason discovery during offseason", async () => {
   const requestedDates = [];
-  let responseIndex = 0;
-  const responses = [
-    { events: [{ id: "future-game", date: "2026-09-05T04:00Z" }] },
-    { events: [{ id: "championship", date: "2026-01-20T00:30Z" }] }
-  ];
 
   const result = await fetchLeagueScoreboard(
     "cfb",
     { now: new Date("2026-05-04T12:00:00Z") },
     async (url) => {
-      requestedDates.push(url.searchParams.get("dates"));
-      const payload = responses[responseIndex];
-      responseIndex += 1;
+      const dates = url.searchParams.get("dates");
+      requestedDates.push(dates);
 
       return {
         ok: true,
         async json() {
-          return payload;
+          if (dates == null) {
+            return { events: [{ id: "future-game", date: "2026-09-05T04:00Z" }] };
+          }
+
+          if (dates === "20260120") {
+            return { events: [{ id: "championship", date: "2026-01-20T00:30Z" }] };
+          }
+
+          return { events: [] };
         }
       };
     }
   );
 
-  assert.deepEqual(requestedDates, [null, "20260101-20260131"]);
+  assert.equal(requestedDates[0], null);
+  assert.equal(requestedDates.length, 32);
+  assert.equal(requestedDates[1], "20260101");
+  assert.equal(requestedDates[31], "20260131");
   assert.deepEqual(result.events.map((event) => event.id), ["future-game", "championship"]);
 });
 

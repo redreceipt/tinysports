@@ -71,6 +71,10 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", cacheControlForScoreboard(normalized, date));
     return json(res, 200, normalized);
   } catch (error) {
+    if (error instanceof Error && error.message === "Invalid date") {
+      return json(res, 400, { error: "Date must be in YYYYMMDD or YYYYMMDD-YYYYMMDD format." });
+    }
+
     if (process.env.TINYSPORTS_DIAGNOSTICS !== "off") {
       console.error(`[tinysports scores] league=${league} failed:`, error instanceof Error ? error.message : error);
     }

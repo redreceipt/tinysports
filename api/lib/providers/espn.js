@@ -16,8 +16,69 @@ const TEAM_URLS = {
   cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams"
 };
 
+const DAY_MS = 86400000;
+const MAX_RANGE_DAYS = 31;
+
+function parseDateString(value) {
+  const year = Number.parseInt(value.slice(0, 4), 10);
+  const month = Number.parseInt(value.slice(4, 6), 10);
+  const day = Number.parseInt(value.slice(6, 8), 10);
+  const time = Date.UTC(year, month - 1, day);
+  const date = new Date(time);
+
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null;
+  }
+
+  return time;
+}
+
+function formatDateString(time) {
+  const date = new Date(time);
+  return `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+// ESPN rejects `?dates=YYYYMMDD-YYYYMMDD` with HTTP 400, so expand ranges
+// into per-day requests (oldest first, reversed ranges normalized).
+function expandDateRange(range) {
+  const [rawStart, rawEnd] = range.split("-");
+  const startTime = parseDateString(rawStart < rawEnd ? rawStart : rawEnd);
+  const endTime = parseDateString(rawStart < rawEnd ? rawEnd : rawStart);
+
+  if (startTime == null || endTime == null) {
+    throw new Error("Invalid date");
+  }
+
+  const days = Math.round((endTime - startTime) / DAY_MS) + 1;
+
+  // ponytail: fixed 31-day cap (covers the internal CFB January discovery
+  // window); page through years client-side if longer windows ever matter.
+  if (days > MAX_RANGE_DAYS) {
+    throw new Error("Invalid date");
+  }
+
+  const dates = [];
+  for (let time = startTime; time <= endTime; time += DAY_MS) {
+    dates.push(formatDateString(time));
+  }
+
+  return dates;
+}
+
 function isValidDateString(value) {
   return /^\d{8}(-\d{8})?$/.test(value);
+}
+
+async function fetchDateOrRange(baseURL, requestedDate, fetchImpl) {
+  if (!requestedDate.includes("-")) {
+    return fetchScoreboardURL(baseURL, requestedDate, fetchImpl);
+  }
+
+  const scoreboards = await Promise.all(
+    expandDateRange(requestedDate).map((date) => fetchScoreboardURL(baseURL, date, fetchImpl))
+  );
+
+  return mergeScoreboards(scoreboards);
 }
 
 function currentEasternDateParts(now = new Date()) {
@@ -100,12 +161,12 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
   }
 
   if (requestedDate != null) {
-    return fetchScoreboardURL(baseURL, requestedDate, fetchImpl);
+    return fetchDateOrRange(baseURL, requestedDate, fetchImpl);
   }
 
   const primaryScoreboard = await fetchScoreboardURL(baseURL, undefined, fetchImpl);
   const discoveryResults = await Promise.allSettled(
-    defaultDiscoveryDates(league, options.now).map((date) => fetchScoreboardURL(baseURL, date, fetchImpl))
+    defaultDiscoveryDates(league, options.now).map((date) => fetchDateOrRange(baseURL, date, fetchImpl))
   );
   const scoreboards = [
     primaryScoreboard,
