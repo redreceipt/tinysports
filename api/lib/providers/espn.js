@@ -1,6 +1,6 @@
 import { normalizeScoreboard, normalizeTeams } from "../normalize.js";
 
-export const FEED_URLS = {
+const FEED_URLS = {
   nfl: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
   nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
   mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard",
@@ -8,7 +8,7 @@ export const FEED_URLS = {
   cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
 };
 
-export const TEAM_URLS = {
+const TEAM_URLS = {
   nfl: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams",
   nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams",
   mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams",
