@@ -100,8 +100,9 @@ private struct GameRowView: View {
             }
 
             VStack(spacing: 5) {
-                teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score)
-                teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score)
+                let showScore = game.status != .scheduled
+                teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score, showScore: showScore)
+                teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score, showScore: showScore)
             }
         }
         .padding(.vertical, 2)
@@ -118,7 +119,7 @@ private struct GameRowView: View {
         }
     }
 
-    private func teamLine(_ team: TeamScore, isLeader: Bool) -> some View {
+    private func teamLine(_ team: TeamScore, isLeader: Bool, showScore: Bool) -> some View {
         HStack(spacing: 8) {
             Text(team.abbreviation)
                 .font(.headline.monospaced())
@@ -127,9 +128,11 @@ private struct GameRowView: View {
 
             Spacer()
 
-            Text("\(team.score)")
-                .font(.title3.monospacedDigit().weight(.semibold))
-                .foregroundStyle(isLeader ? .primary : .secondary)
+            if showScore {
+                Text("\(team.score)")
+                    .font(.title3.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(isLeader ? .primary : .secondary)
+            }
         }
     }
 }
