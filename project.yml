@@ -46,6 +46,55 @@ targets:
       - target: TinySports Watch
         embed: true
         link: false
+  TinySports iOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    info:
+      path: TinySportsiOS/Info.plist
+      properties:
+        CFBundleDisplayName: TinySports
+        LSRequiresIPhoneOS: true
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            127.0.0.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+            localhost:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+        ScoresAPIHost: $(SCORES_API_HOST)
+        ScoresAPIPath: $(SCORES_API_PATH)
+        ScoresAPIPort: $(SCORES_API_PORT)
+        ScoresAPIScheme: $(SCORES_API_SCHEME)
+        UIApplicationSceneManifest:
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 3GY3KC5KC7
+        PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports.ios
+        PRODUCT_MODULE_NAME: TinySportsiOS
+        GENERATE_INFOPLIST_FILE: false
+        INFOPLIST_FILE: TinySportsiOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+      configs:
+        Debug:
+          CODE_SIGN_IDENTITY: Apple Development
+    sources:
+      - path: TinySportsiOS
+      - path: TinySportsWatchApp/Models
+      - path: TinySportsWatchApp/Services
+      - path: TinySportsWatchApp/Support
   TinySports Watch:
     type: application
     platform: watchOS
@@ -125,6 +174,10 @@ targets:
     dependencies:
       - target: TinySports Watch
 schemes:
+  TinySports iOS:
+    build:
+      targets:
+        TinySports iOS: all
   TinySports:
     build:
       targets:
