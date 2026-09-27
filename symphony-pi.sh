@@ -1,7 +1,7 @@
 #!/bin/bash
 # Symphony loop for TinySports using GitHub Issues + pi.
 # Polls open issues, one workspace per issue, one pi run per issue.
-# pi owns the whole implementation: branch, commits, PR.
+# pi owns the whole implementation: branch, commits, PR; then services open PRs (CI + feedback).
 # ponytail: sequential, one issue at a time; parallelize with xargs -P if throughput matters
 set -euo pipefail
 
@@ -22,8 +22,8 @@ cleanup() {
   done
 }
 
-# Open PRs, fetched once per run so re-runs skip issues already in flight.
-prs_json="$(gh pr list --repo "$REPO" --state open --limit 50 --json number,title,body)"
+# Open PRs, fetched once per run: skips issues already in flight, services symphony branches.
+prs_json="$(gh pr list --repo "$REPO" --state open --limit 50 --json number,title,body,headRefName)"
 
 has_open_pr() {
   echo "$prs_json" | jq -e --arg n "$1" '.[] | select((.title + " " + .body) | test("#" + $n + "([^0-9]|$)"))' >/dev/null 2>&1
@@ -44,7 +44,8 @@ issues() {
 }
 
 run_issue() {
-  local n="$1" dir="$ROOT/GH-$n" title body prompt
+  local n="$1" title body prompt
+  local dir="$ROOT/GH-$1"
   title="$(gh issue view "$n" --repo "$REPO" --json title --jq .title)"
   body="$(gh issue view "$n" --repo "$REPO" --json body --jq .body)"
 
@@ -61,8 +62,34 @@ $body
 $prompt") || echo "pi failed for GH-$n"
 }
 
+service_pr() {
+  local pr="$1" branch="$2" n="$3" prompt
+  local dir="$ROOT/GH-$3"
+  if [ ! -d "$dir/.git" ]; then
+    gh repo clone "$REPO" "$dir" -- --depth 1
+  fi
+  (cd "$dir" && git fetch origin "$branch" 2>/dev/null && git checkout "$branch" 2>/dev/null && git pull --ff-only 2>/dev/null) || echo "checkout $branch failed, continuing"
+  prompt="$(cat "$dir/WORKFLOW.md" 2>/dev/null || cat WORKFLOW.md)"
+  (cd "$dir" && pi -p "Service open PR #$pr (branch $branch, issue GH-$n) in $REPO. Inspect with: gh pr view $pr --json checks,comments,reviews + gh pr checks $pr + gh api for unresolved review threads. Fix failing CI checks and address actionable review/PR feedback narrowly; ignore Vercel preview comments and stale/invalid threads. Validate per repo rules (npm test/lint, xcodebuild when available), refresh proof in ## Proof, push to the same branch. Do not merge, do not open a new PR, do not touch other checkouts. If already green with no actionable feedback, do nothing.
+---
+$prompt") || echo "pi failed for PR #$pr"
+}
+
+service_prs() {
+  # Fix CI + feedback on symphony PRs first, so the issue loop below only creates new work.
+  # ponytail: services every symphony PR each run; pre-filter on checks/feedback if pi cost matters
+  local pr branch n
+  for pr in $(echo "$prs_json" | jq -r '.[] | select(.headRefName | startswith("symphony/")) | .number'); do
+    branch="$(echo "$prs_json" | jq -r --argjson p "$pr" '.[] | select(.number == $p) | .headRefName')"
+    n="$(echo "$branch" | sed -n 's/.*GH-\([0-9][0-9]*\).*/\1/pI' | head -1)"
+    if [ -z "$n" ]; then echo "PR #$pr: no issue number in $branch, skipping"; continue; fi
+    service_pr "$pr" "$branch" "$n"
+  done
+}
+
 cleanup
 triage
+service_prs
 
 for n in $(issues "$@"); do
   if has_open_pr "$n"; then

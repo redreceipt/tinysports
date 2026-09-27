@@ -67,7 +67,7 @@ Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/
 SYMPHONY_LABELS="bug" ./symphony-pi.sh  # only `bug`-labeled issues
 ```
 
-How it works: `symphony-pi.sh` runs a pi triage pass first (owns `bug`/`blocked` labels, with comments), then prunes workspaces whose issue is closed, then works open issues oldest-first with `bug`s ahead and `blocked` skipped. pi owns the implementation: branch, commits, and PR. Each run first prunes workspaces whose issue is closed, then picks up open issues oldest-first with `bug`s ahead of the rest; re-runs skip issues that already have an open PR. Label an issue `blocked` to keep it out of the queue (dependencies, waiting on design). Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
+How it works: `symphony-pi.sh` runs a pi triage pass first (owns `bug`/`blocked` labels, with comments), then prunes workspaces whose issue is closed, then services open `symphony/` PRs (failing CI + review feedback, pushed to the same branch), then works open issues oldest-first with `bug`s ahead and `blocked` skipped. pi owns the implementation: branch, commits, and PR. Each run first prunes workspaces whose issue is closed, then picks up open issues oldest-first with `bug`s ahead of the rest; re-runs skip issues that already have an open PR. Label an issue `blocked` to keep it out of the queue (dependencies, waiting on design). Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
 
 ## TestFlight
 
