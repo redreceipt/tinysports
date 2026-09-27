@@ -23,6 +23,19 @@ function normalizeDisplayClock(event, status) {
 }
 
 function normalizeTeam(team) {
+  // UFC competitors carry an athlete instead of a team.
+  if (team?.athlete && !team?.team) {
+    const athlete = team.athlete;
+    const abbreviation = athlete.shortName || athlete.abbreviation || initialsOf(athlete.displayName || athlete.fullName) || "TBD";
+
+    return {
+      id: abbreviation,
+      name: athlete.displayName || athlete.fullName || athlete.shortName || abbreviation,
+      abbreviation,
+      score: Number.parseInt(team?.score ?? "0", 10) || 0
+    };
+  }
+
   const abbreviation = team?.team?.abbreviation || team?.team?.shortDisplayName || team?.team?.id || "TBD";
 
   return {
@@ -31,6 +44,11 @@ function normalizeTeam(team) {
     abbreviation,
     score: Number.parseInt(team?.score ?? "0", 10) || 0
   };
+}
+
+function initialsOf(name) {
+  const initials = String(name ?? "").split(/\s+/).filter(Boolean).map((part) => part[0]).join("").toUpperCase();
+  return initials || null;
 }
 
 export function normalizeTeams(payload, league) {
@@ -61,22 +79,45 @@ export function normalizeTeams(payload, league) {
   };
 }
 
-export function normalizeScoreboard(payload, league) {
-  const games = (payload?.events ?? []).map((event) => {
-    const competitors = event?.competitions?.[0]?.competitors ?? [];
-    const home = competitors.find((team) => team.homeAway === "home");
-    const away = competitors.find((team) => team.homeAway === "away");
-    const status = normalizeStatus(event);
+function normalizeGame(event) {
+  const competitors = event?.competitions?.[0]?.competitors ?? [];
+  const home = competitors.find((team) => team.homeAway === "home");
+  const away = competitors.find((team) => team.homeAway === "away");
+  const status = normalizeStatus(event);
 
-    return {
-      id: event?.id || crypto.randomUUID(),
-      status,
-      startTime: event?.date,
-      displayClock: normalizeDisplayClock(event, status),
-      homeTeam: normalizeTeam(home),
-      awayTeam: normalizeTeam(away)
-    };
-  });
+  return {
+    id: event?.id || crypto.randomUUID(),
+    status,
+    startTime: event?.date,
+    displayClock: normalizeDisplayClock(event, status),
+    homeTeam: normalizeTeam(home),
+    awayTeam: normalizeTeam(away)
+  };
+}
+
+function normalizeFight(event, competition, index) {
+  const competitors = competition?.competitors ?? [];
+  const home = competitors.find((fighter) => fighter?.order === 2) ?? competitors[1];
+  const away = competitors.find((fighter) => fighter?.order === 1) ?? competitors[0];
+  const status = normalizeStatus(competition);
+
+  return {
+    id: competition?.id ?? `${event?.id ?? crypto.randomUUID()}-fight-${index}`,
+    status,
+    startTime: competition?.date ?? event?.date,
+    displayClock: normalizeDisplayClock(competition, status),
+    homeTeam: normalizeTeam(home),
+    awayTeam: normalizeTeam(away)
+  };
+}
+
+export function normalizeScoreboard(payload, league) {
+  // UFC events are fight cards: each competition is a fight, so flatten them into games.
+  const games = (payload?.events ?? []).flatMap((event) =>
+    league === "ufc"
+      ? (event?.competitions ?? []).map((competition, index) => normalizeFight(event, competition, index))
+      : [normalizeGame(event)]
+  );
 
   return {
     league,

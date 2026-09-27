@@ -138,7 +138,7 @@ test("handler rejects invalid leagues", async () => {
   await handler({ method: "GET", query: { league: "hockey" } }, response);
 
   assert.equal(response.statusCode, 400);
-  assert.match(response.body, /nfl, nba, mlb, cfb, or cbb/i);
+  assert.match(response.body, /nfl, nba, mlb, cfb, cbb, or ufc/i);
 });
 
 test("handler rejects invalid dates", async () => {
@@ -164,6 +164,28 @@ test("teams handler returns normalized team catalogs", async () => {
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["Cache-Control"], "s-maxage=86400, stale-while-revalidate=604800");
   assert.match(response.body, /Clemson Tigers/);
+});
+
+test("normalizeScoreboard flattens UFC fight cards to one game per fight", async () => {
+  const payload = await loadFixture("espn-ufc.json");
+  const result = normalizeScoreboard(payload, "ufc");
+
+  assert.equal(result.league, "ufc");
+  assert.equal(result.games.length, 2);
+  assert.equal(result.games[0].status, "final");
+  assert.equal(result.games[0].homeTeam.name, "Yazmin Jauregui");
+  assert.equal(result.games[0].awayTeam.name, "Vanessa Demopoulos");
+  assert.equal(result.games[1].status, "scheduled");
+});
+
+test("ufc scoreboard and teams endpoints accept the league", async () => {
+  const payload = await loadFixture("espn-ufc.json");
+  const scores = await runHandlerWithPayload(payload, { league: "ufc" });
+  assert.equal(scores.statusCode, 200);
+  assert.match(scores.body, /Yazmin Jauregui/);
+
+  const teams = await runTeamsHandlerWithPayload({ sports: [{ leagues: [{ teams: [] }] }] }, { league: "ufc" });
+  assert.equal(teams.statusCode, 200);
 });
 
 test("handler uses a short cache header for live scoreboards", async () => {
