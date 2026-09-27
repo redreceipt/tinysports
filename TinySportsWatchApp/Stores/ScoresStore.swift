@@ -8,12 +8,6 @@ final class ScoresStore: ObservableObject {
     }
 
     private static let defaultSelectedDayOffset = 0
-    private static let liveRefreshIntervalSeconds = 20
-    private static let scheduledSoonRefreshIntervalSeconds = 60
-    private static let todayRefreshIntervalSeconds = 300
-    private static let nearFutureRefreshIntervalSeconds = 900
-    private static let quietRefreshIntervalSeconds = 3_600
-    private static let scheduledSoonWindow: TimeInterval = 30 * 60
     private static let defaultPreviousDayOffset = -1
     private static let defaultFutureDayOffsets = Array(1 ... 7)
 
@@ -106,7 +100,7 @@ final class ScoresStore: ObservableObject {
                     await self?.refreshCurrentLeague()
                 }
 
-                let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? Self.quietRefreshIntervalSeconds
+                let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? RefreshPolicy.quietIntervalSeconds
 
                 do {
                     try await Task.sleep(for: .seconds(intervalSeconds))
@@ -196,34 +190,7 @@ final class ScoresStore: ObservableObject {
         dayOffset: Int,
         referenceDate: Date = Date()
     ) -> Int {
-        if games.contains(where: { $0.status == .live }) {
-            return liveRefreshIntervalSeconds
-        }
-
-        if dayOffset < 0 {
-            return quietRefreshIntervalSeconds
-        }
-
-        let hasGameStartingSoon = games.contains { game in
-            let secondsUntilStart = game.startTime.timeIntervalSince(referenceDate)
-            return game.status == .scheduled
-                && secondsUntilStart >= 0
-                && secondsUntilStart <= scheduledSoonWindow
-        }
-
-        if hasGameStartingSoon {
-            return scheduledSoonRefreshIntervalSeconds
-        }
-
-        if dayOffset == 0 {
-            return todayRefreshIntervalSeconds
-        }
-
-        if dayOffset == 1 {
-            return nearFutureRefreshIntervalSeconds
-        }
-
-        return quietRefreshIntervalSeconds
+        RefreshPolicy.interval(for: games, dayOffset: dayOffset, referenceDate: referenceDate)
     }
 
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
