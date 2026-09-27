@@ -131,14 +131,9 @@ final class ScoresStore: ObservableObject {
         guard !hydrated.isEmpty else { return }
 
         boards = hydrated
-        discoveredPreviousDayOffset = hydrated.keys
-            .map(\.dayOffset)
-            .filter { $0 < Self.defaultPreviousDayOffset }
-            .max()
-        discoveredFutureDayOffset = hydrated.keys
-            .map(\.dayOffset)
-            .filter { $0 > 0 && !isDefaultFutureDayOffset($0) }
-            .min()
+        let leagueOffsets = hydrated.keys.filter { $0.league == selectedLeague }.map(\.dayOffset)
+        discoveredPreviousDayOffset = leagueOffsets.filter { $0 < Self.defaultPreviousDayOffset }.max()
+        discoveredFutureDayOffset = leagueOffsets.filter { $0 > 0 && !isDefaultFutureDayOffset($0) }.min()
     }
 
     private func persistCachedBoard(_ response: ScoreboardResponse, dayOffset: Int) {

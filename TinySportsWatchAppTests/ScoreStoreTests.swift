@@ -216,17 +216,17 @@ final class ScoreStoreTests: XCTestCase {
 
     func testLiveCacheExpiresBeforeFinalHistory() throws {
         let defaults = makeIsolatedDefaults()
-        let now = Date()
+        // Midday ET: safely inside one scoreboard day, even minus 1h.
+        let now = Date(timeIntervalSince1970: 1_742_822_400)
         try writeCache([
             cachedEntry(dayOffset: 0, status: .live, cachedAt: now.addingTimeInterval(-120)),
             cachedEntry(dayOffset: -1, status: .final, cachedAt: now.addingTimeInterval(-3_600))
         ], defaults: defaults)
 
-        let throwing = ThrowingScoresService(error: URLError(.notConnectedToInternet))
-        let store = ScoresStore(service: throwing, userDefaults: defaults)
+        let boards = ScoresStore.loadCachedBoards(from: defaults, now: now)
 
-        XCTAssertTrue(store.games(for: .nfl, dayOffset: 0).isEmpty)
-        XCTAssertEqual(store.games(for: .nfl, dayOffset: -1).count, 1)
+        XCTAssertNil(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: 0)])
+        XCTAssertEqual(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: -1)]?.games.count, 1)
         let liveTTL = ScoresStore.cacheTTL(
             for: ScoreboardResponse(
                 league: .nfl,
@@ -244,6 +244,18 @@ final class ScoreStoreTests: XCTestCase {
             dayOffset: -1
         )
         XCTAssertLessThan(liveTTL, finalTTL)
+    }
+
+    func testCachedFutureOffsetDoesNotLeakAcrossLeagues() throws {
+        let defaults = makeIsolatedDefaults()
+        try writeCache([cachedEntry(league: .nba, dayOffset: 10, status: .scheduled, cachedAt: Date())],
+                       defaults: defaults)
+
+        let throwing = ThrowingScoresService(error: URLError(.notConnectedToInternet))
+        let store = ScoresStore(service: throwing, userDefaults: defaults)
+
+        XCTAssertEqual(store.selectedLeague, .nfl)
+        XCTAssertFalse(store.availableDayOffsets.contains(10))
     }
 
     func testStaleScoresSurviveRefreshFailure() async throws {
