@@ -5,6 +5,7 @@
 # ponytail: sequential, one issue at a time; parallelize with xargs -P if throughput matters
 # Usage: ./symphony.sh [--model <pattern>] [issue# ...]
 #   --model, -m: pi model pattern (default: pi default; env SYMPHONY_MODEL)
+#   -h, --help: print usage and exit
 set -euo pipefail
 
 MODEL="${SYMPHONY_MODEL:-}"
@@ -12,13 +13,12 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -m|--model) MODEL="$2"; shift 2;;
     --model=*) MODEL="${1#--model=}"; shift;;
+    -h|--help) awk '/^#!/ {next} /^set -euo/ {exit} /^#/ {sub(/^# ?/, ""); print}' "$0"; exit 0;;
     --) shift; break;;
     --*) echo "unknown option: $1" >&2; exit 1;;
     *) break;;
   esac
 done
-PI_ARGS=()
-[ -n "$MODEL" ] && PI_ARGS=(--model "$MODEL")
 run_pi() { if [ -n "$MODEL" ]; then pi --model "$MODEL" -p "$1"; else pi -p "$1"; fi; }
 
 REPO="redreceipt/tinysports"
