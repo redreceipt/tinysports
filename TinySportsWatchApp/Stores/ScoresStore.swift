@@ -23,6 +23,7 @@ final class ScoresStore: ObservableObject {
 
             userDefaults.set(selectedLeague.rawValue, forKey: Self.selectedLeagueKey)
             resetDiscoveredDayOffsets()
+            restoreDiscoveredOffsets(for: selectedLeague)
             suppressSelectedDayRefresh = true
             selectedDayOffset = Self.defaultSelectedDayOffset
             suppressSelectedDayRefresh = false
@@ -131,7 +132,11 @@ final class ScoresStore: ObservableObject {
         guard !hydrated.isEmpty else { return }
 
         boards = hydrated
-        let leagueOffsets = hydrated.keys.filter { $0.league == selectedLeague }.map(\.dayOffset)
+        restoreDiscoveredOffsets(for: selectedLeague)
+    }
+
+    private func restoreDiscoveredOffsets(for league: League) {
+        let leagueOffsets = boards.keys.filter { $0.league == league }.map(\.dayOffset)
         discoveredPreviousDayOffset = leagueOffsets.filter { $0 < Self.defaultPreviousDayOffset }.max()
         discoveredFutureDayOffset = leagueOffsets.filter { $0 > 0 && !isDefaultFutureDayOffset($0) }.min()
     }
