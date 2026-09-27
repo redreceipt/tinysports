@@ -22,8 +22,11 @@ cleanup() {
   done
 }
 
-# Open PRs, fetched once per run: skips issues already in flight, services symphony branches.
-prs_json="$(gh pr list --repo "$REPO" --state open --limit 50 --json number,title,body,headRefName)"
+# Open PRs, refreshed each loop: skips issues already in flight, services symphony branches.
+refresh_prs() {
+  prs_json="$(gh pr list --repo "$REPO" --state open --limit 50 --json number,title,body,headRefName)"
+}
+prs_json=""
 
 has_open_pr() {
   echo "$prs_json" | jq -e --arg n "$1" '.[] | select((.title + " " + .body) | test("#" + $n + "([^0-9]|$)"))' >/dev/null 2>&1
@@ -87,14 +90,28 @@ service_prs() {
   done
 }
 
-cleanup
-triage
-service_prs
+SLEEP="${SYMPHONY_SLEEP:-300}"
 
-for n in $(issues "$@"); do
-  if has_open_pr "$n"; then
-    echo "GH-$n: open PR already exists, skipping"
+while true; do
+  cleanup
+  triage
+  refresh_prs
+  service_prs
+
+  next=""
+  for n in $(issues "$@"); do
+    if has_open_pr "$n"; then
+      echo "GH-$n: open PR already exists, skipping"
+    else
+      next="$n"
+      break
+    fi
+  done
+
+  if [ -n "$next" ]; then
+    run_issue "$next"
   else
-    run_issue "$n"
+    echo "no actionable issues, sleeping ${SLEEP}s"
+    sleep "$SLEEP"
   fi
 done
