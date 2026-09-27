@@ -178,6 +178,62 @@ final class ScoreStoreTests: XCTestCase {
         return defaults
     }
 
+    private func writeCache(_ entries: [ScoresStore.CachedScoreboard], defaults: UserDefaults) throws {
+        var dict = [String: ScoresStore.CachedScoreboard]()
+        for entry in entries {
+            dict["\(entry.response.league.rawValue):\(entry.dayOffset)"] = entry
+        }
+        defaults.set(try JSONEncoder.scoresAPI.encode(dict), forKey: ScoresStore.boardCacheKey)
+    }
+
+    private func cachedEntry(league: League = .nfl, dayOffset: Int, status: GameStatus, cachedAt: Date) -> ScoresStore.CachedScoreboard {
+        ScoresStore.CachedScoreboard(
+            response: ScoreboardResponse(league: league, updatedAt: cachedAt, games: [makeGame(status: status, dayOffset: dayOffset)]),
+            dayOffset: dayOffset,
+            cachedAt: cachedAt
+        )
+    }
+
+    func testCachedBoardsHydrateOnLaunchBeforeNetwork() throws {
+        let defaults = makeIsolatedDefaults()
+        try writeCache([cachedEntry(dayOffset: 0, status: .live, cachedAt: Date())], defaults: defaults)
+
+        let store = ScoresStore(service: ThrowingScoresService(error: URLError(.notConnectedToInternet)), userDefaults: defaults)
+
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: 0).count, 1)
+        XCTAssertNil(store.errorMessage)
+    }
+
+    func testLiveCacheExpiresBeforeFinalHistory() throws {
+        let defaults = makeIsolatedDefaults()
+        let now = Date()
+        try writeCache([
+            cachedEntry(dayOffset: 0, status: .live, cachedAt: now.addingTimeInterval(-120)),
+            cachedEntry(dayOffset: -1, status: .final, cachedAt: now.addingTimeInterval(-3_600)),
+        ], defaults: defaults)
+
+        let store = ScoresStore(service: ThrowingScoresService(error: URLError(.notConnectedToInternet)), userDefaults: defaults)
+
+        XCTAssertTrue(store.games(for: .nfl, dayOffset: 0).isEmpty)
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: -1).count, 1)
+        XCTAssertLessThan(ScoresStore.cacheTTL(for: ScoreboardResponse(league: .nfl, updatedAt: now, games: [makeGame(status: .live)]), dayOffset: 0),
+                          ScoresStore.cacheTTL(for: ScoreboardResponse(league: .nfl, updatedAt: now, games: [makeGame(status: .final)]), dayOffset: -1))
+    }
+
+    func testStaleScoresSurviveRefreshFailure() async throws {
+        let defaults = makeIsolatedDefaults()
+        let seed = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        await seed.refresh(league: .nfl, dayOffset: 0)
+        XCTAssertFalse(seed.games(for: .nfl, dayOffset: 0).isEmpty)
+
+        let store = ScoresStore(service: ThrowingScoresService(error: URLError(.notConnectedToInternet)), userDefaults: defaults)
+        XCTAssertFalse(store.games(for: .nfl, dayOffset: 0).isEmpty)
+
+        await store.refreshCurrentLeague()
+
+        XCTAssertFalse(store.games(for: .nfl, dayOffset: 0).isEmpty)
+    }
+
     private func waitUntil(
         _ message: String = "Timed out waiting for condition",
         timeoutNanoseconds: UInt64 = 500_000_000,
