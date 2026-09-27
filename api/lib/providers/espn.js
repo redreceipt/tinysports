@@ -125,7 +125,7 @@ export async function fetchLeagueTeams(league, fetchImpl = fetch) {
   }
 
   const url = new URL(baseURL);
-  url.searchParams.set("limit", "500");
+  url.searchParams.set("limit", "1000");
   const response = await fetchImpl(url, {
     headers: {
       "user-agent": "tinysports-score-proxy"
