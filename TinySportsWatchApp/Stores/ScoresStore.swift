@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 @MainActor
 final class ScoresStore: ObservableObject {
@@ -8,12 +9,6 @@ final class ScoresStore: ObservableObject {
     }
 
     private static let defaultSelectedDayOffset = 0
-    private static let liveRefreshIntervalSeconds = 20
-    private static let scheduledSoonRefreshIntervalSeconds = 60
-    private static let todayRefreshIntervalSeconds = 300
-    private static let nearFutureRefreshIntervalSeconds = 900
-    private static let quietRefreshIntervalSeconds = 3_600
-    private static let scheduledSoonWindow: TimeInterval = 30 * 60
     private static let defaultPreviousDayOffset = -1
     private static let defaultFutureDayOffsets = Array(1 ... 7)
 
@@ -56,6 +51,7 @@ final class ScoresStore: ObservableObject {
 
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
+    private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
     private var isActive = false
     private var suppressSelectedDayRefresh = false
@@ -106,7 +102,7 @@ final class ScoresStore: ObservableObject {
                     await self?.refreshCurrentLeague()
                 }
 
-                let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? Self.quietRefreshIntervalSeconds
+                let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? RefreshPolicy.quietIntervalSeconds
 
                 do {
                     try await Task.sleep(for: .seconds(intervalSeconds))
@@ -127,18 +123,35 @@ final class ScoresStore: ObservableObject {
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
         let selectedLeague = selectedLeague
         let selectedDayOffset = selectedDayOffset
-        let dayOffsets = refreshDayOffsets
+
+        // ponytail: staged fetch — selected day first (broad ESPN default only covers the
+        // current week, so the -1...7 window is still needed to find the first available
+        // day, but only when today is empty). Neighbors otherwise load on demand via
+        // selectedDayOffset.didSet.
+        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: showSpinnerForSelectedDay)
+
+        guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
+
+        if selectedDayOffset == Self.defaultSelectedDayOffset,
+           games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty {
+            await refreshFirstAvailableSearchWindow(league: selectedLeague)
+
+            guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
+        }
+
+        await selectFirstAvailableDayIfNeeded()
+    }
+
+    private func refreshFirstAvailableSearchWindow(league: League) async {
+        let dayOffsets = [Self.defaultPreviousDayOffset] + Self.defaultFutureDayOffsets
 
         await withTaskGroup(of: Void.self) { group in
             for dayOffset in dayOffsets {
                 group.addTask { [weak self] in
-                    let showSpinner = showSpinnerForSelectedDay && dayOffset == selectedDayOffset
-                    await self?.refresh(league: selectedLeague, dayOffset: dayOffset, showSpinner: showSpinner)
+                    await self?.refresh(league: league, dayOffset: dayOffset)
                 }
             }
         }
-
-        await selectFirstAvailableDayIfNeeded()
     }
 
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
@@ -152,8 +165,11 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
         } catch {
-            if !Self.isCancellation(error), dayOffset == selectedDayOffset {
-                errorMessage = error.localizedDescription
+            if !Self.isCancellation(error) {
+                logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
+                if dayOffset == selectedDayOffset {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
 
@@ -196,34 +212,7 @@ final class ScoresStore: ObservableObject {
         dayOffset: Int,
         referenceDate: Date = Date()
     ) -> Int {
-        if games.contains(where: { $0.status == .live }) {
-            return liveRefreshIntervalSeconds
-        }
-
-        if dayOffset < 0 {
-            return quietRefreshIntervalSeconds
-        }
-
-        let hasGameStartingSoon = games.contains { game in
-            let secondsUntilStart = game.startTime.timeIntervalSince(referenceDate)
-            return game.status == .scheduled
-                && secondsUntilStart >= 0
-                && secondsUntilStart <= scheduledSoonWindow
-        }
-
-        if hasGameStartingSoon {
-            return scheduledSoonRefreshIntervalSeconds
-        }
-
-        if dayOffset == 0 {
-            return todayRefreshIntervalSeconds
-        }
-
-        if dayOffset == 1 {
-            return nearFutureRefreshIntervalSeconds
-        }
-
-        return quietRefreshIntervalSeconds
+        RefreshPolicy.interval(for: games, dayOffset: dayOffset, referenceDate: referenceDate)
     }
 
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
@@ -300,21 +289,6 @@ final class ScoresStore: ObservableObject {
         return !nonTodayOffsets.contains {
             !games(for: selectedLeague, dayOffset: $0).isEmpty
         }
-    }
-
-    private var refreshDayOffsets: [Int] {
-        var offsets = Set([Self.defaultPreviousDayOffset, Self.defaultSelectedDayOffset] + Self.defaultFutureDayOffsets)
-        offsets.insert(selectedDayOffset)
-
-        if let discoveredPreviousDayOffset {
-            offsets.insert(discoveredPreviousDayOffset)
-        }
-
-        if let discoveredFutureDayOffset {
-            offsets.insert(discoveredFutureDayOffset)
-        }
-
-        return offsets.sorted()
     }
 
     private var previousDayOffsetForDisplay: Int {
@@ -451,6 +425,9 @@ final class ScoresStore: ObservableObject {
         } catch {
             guard league == selectedLeague else { return }
 
+            if !Self.isCancellation(error) {
+                logger.error("Default scoreboard discovery failed: \(String(describing: error), privacy: .public)")
+            }
             didFetchDefaultScoreboard = false
             didSearchExtendedPreviousDays = false
             didSearchExtendedFutureDays = false

@@ -39,6 +39,22 @@ The API exposes:
 - `GET /api/scores?league=nfl`
 - `GET /api/scores?league=nba`
 
+### Sports data provider
+
+The API handlers (`api/scores.js`, `api/teams.js`) never call ESPN directly.
+They resolve a provider via `getProvider()` in `api/lib/provider.js`, which
+selects the active provider from the `SPORTS_PROVIDER` environment variable
+(defaults to `"espn"`). The ESPN implementation (fetch + normalize) lives in
+`api/lib/providers/espn.js`; shared ESPN normalization helpers live in
+`api/lib/normalize.js`. `api/lib/upstream.js` is a backward-compatible
+re-export shim over the ESPN provider.
+
+To swap in a paid feed: add `api/lib/providers/<name>.js` exporting the same
+provider shape (`fetchLeagueScoreboard`, `fetchLeagueTeams`,
+`normalizeScoreboard`, `normalizeTeams` — see the comment at the top of
+`api/lib/provider.js`), register it in the `providers` map there, and set
+`SPORTS_PROVIDER=<name>`. No handler changes needed.
+
 Production is currently deployed at `https://tinysports-beta.vercel.app/api/`.
 
 ### Tests
@@ -57,17 +73,39 @@ xcodebuild test -scheme "TinySports Watch Tests" -destination 'platform=watchOS 
 
 Replace the simulator name with any available Apple Watch simulator on your machine.
 
+## Refresh strategy (GH-17)
+
+One model drives foreground, complications, and alerts: `RefreshPolicy`
+(`TinySportsWatchApp/Support/RefreshPolicy.swift`). `ScoresStore` delegates
+to it — no separate timers per surface.
+
+| Game state | Interval | Worst case / day | Background behavior |
+|---|---|---|---|
+| Live | 20s | 4,320 req | Foreground only; background wakes clamp to 15min |
+| Starting within 30min | 60s | 1,440 req | 15min clamp; game-start alert scheduled from state |
+| Today, no live/soon game | 5min | 288 req | No wake; timeline shows cached state |
+| Tomorrow | 15min | 96 req | No wake |
+| Past / 2+ days out / empty | 1h | 24 req | No wake |
+
+Tradeoff: live 20s polling costs ~180x the quiet tier, so it only runs while
+the app is foreground and a game is actually live. Background
+(`WKApplication` refresh / WidgetKit timeline) reuses the same tiers via
+`RefreshPolicy.nextRefreshDate`, clamped to at most one wake per 15 minutes
+— complications stay warm around game starts without burning battery on
+final/empty days.
+
 ## Symphony (GitHub Issues + pi)
 
 Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/symphony): open issues become isolated `pi` runs, one workspace per issue, PR on success.
 
 ```bash
-./symphony-pi.sh 72        # run one issue
-./symphony-pi.sh            # poll all open issues
-SYMPHONY_LABELS="bug" ./symphony-pi.sh  # only `bug`-labeled issues
+./symphony.sh 72        # run one issue
+./symphony.sh            # poll all open issues
+SYMPHONY_LABELS="bug" ./symphony.sh  # only `bug`-labeled issues
+./symphony.sh --model 'anthropic/*sonnet*'  # non-default pi model (or SYMPHONY_MODEL)
 ```
 
-How it works: `symphony-pi.sh` runs a pi triage pass first (owns `bug`/`blocked` labels, with comments), then prunes workspaces whose issue is closed, then works open issues oldest-first with `bug`s ahead and `blocked` skipped. pi owns the implementation: branch, commits, and PR. Each run first prunes workspaces whose issue is closed, then picks up open issues oldest-first with `bug`s ahead of the rest; re-runs skip issues that already have an open PR. Label an issue `blocked` to keep it out of the queue (dependencies, waiting on design). Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
+How it works: `symphony.sh` runs a pi triage pass first (owns `bug`/`blocked` labels, with comments), then prunes workspaces whose issue is closed, then services open `symphony/` PRs (failing CI + review feedback, pushed to the same branch), then works open issues oldest-first with `bug`s ahead and `blocked` skipped. When the queue is empty, a QA pass logs de-duplicated new issues before sleeping. pi owns the implementation: branch, commits, and PR. Each run first prunes workspaces whose issue is closed, then picks up open issues oldest-first with `bug`s ahead of the rest; re-runs skip issues that already have an open PR. Label an issue `blocked` to keep it out of the queue (dependencies, waiting on design). Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
 
 ## TestFlight
 

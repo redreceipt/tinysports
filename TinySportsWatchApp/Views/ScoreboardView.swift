@@ -23,9 +23,6 @@ struct ScoreboardView: View {
                 }
             }
         }
-        .task {
-            await scoresStore.refreshVisibleRange()
-        }
     }
 
     @ViewBuilder

@@ -1,5 +1,4 @@
-import { normalizeTeams } from "./lib/normalize.js";
-import { fetchLeagueTeams } from "./lib/upstream.js";
+import { getProvider } from "./lib/provider.js";
 
 const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb", "ufc"]);
 const CACHE_CONTROL = "s-maxage=86400, stale-while-revalidate=604800";
@@ -22,12 +21,16 @@ export default async function handler(req, res) {
   }
 
   try {
-    const payload = await fetchLeagueTeams(league);
-    const normalized = normalizeTeams(payload, league);
+    const provider = getProvider();
+    const payload = await provider.fetchLeagueTeams(league);
+    const normalized = provider.normalizeTeams(payload, league);
 
     res.setHeader("Cache-Control", CACHE_CONTROL);
     return json(res, 200, normalized);
-  } catch {
+  } catch (error) {
+    if (process.env.TINYSPORTS_DIAGNOSTICS !== "off") {
+      console.error(`[tinysports teams] league=${league} failed:`, error instanceof Error ? error.message : error);
+    }
     return json(res, 502, {
       error: "Unable to load teams right now."
     });
