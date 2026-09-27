@@ -31,7 +31,10 @@ Rules:
 - Repo layout: `TinySportsWatchApp/` (watchOS SwiftUI), `TinySportsWatchAppTests/`, `api/` (Vercel ESPN proxy), `Config/`, `project.yml` (XcodeGen).
 - Validate API changes with `npm test` and `npm run lint` from the repo root.
 - Validate watch changes with `xcodegen generate` + `xcodebuild test -scheme "TinySports Watch Tests"` when a Mac runner is available; otherwise say so in the PR.
-- Real proof before handoff: a real request/response, log, or screenshot from actual runtime output. Tests and static checks are validation, not proof. Never claim proof you did not run.
+- Proof is required in `## Proof`, typed by change, from real runs only:
+  - UI/watch changes: attach a simulator screenshot (`xcrun simctl io booted screenshot`) showing the change.
+  - API changes: paste a real before/after request/response transcript.
+  - Always paste the actual `npm test` / `xcodebuild` output. Never leave `## Proof` empty.
 - Keep proof artifacts out of Git. Branch `symphony/{{ issue.identifier }}-<slug>`, open the PR with `gh pr create`, link the issue, paste proof in `## Proof`.
 - If the issue is already fixed, is a duplicate, or has no actionable scope, say so on the issue and stop without a PR.
 - Unattended session: do not ask for follow-ups. Only stop for a true external blocker (missing credential, unavailable device/simulator) and report it on the issue.

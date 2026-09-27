@@ -10,6 +10,13 @@ ROOT="${SYMPHONY_WORKSPACE_ROOT:-$HOME/code/symphony-workspaces/tinysports}"
 LABELS="${SYMPHONY_LABELS:-}" # e.g. "bug"; empty = all open issues
 mkdir -p "$ROOT"
 
+# Open PRs, fetched once per run so re-runs skip issues already in flight.
+prs_json="$(gh pr list --repo "$REPO" --state open --limit 50 --json number,title,body)"
+
+has_open_pr() {
+  echo "$prs_json" | jq -e --arg n "$1" '.[] | select((.title + " " + .body) | test("#" + $n + "([^0-9]|$)"))' >/dev/null 2>&1
+}
+
 issues() {
   if [ -n "$LABELS" ]; then
     gh issue list --repo "$REPO" --state open --label "$LABELS" --limit 50 --json number --jq '.[].number'
@@ -38,4 +45,10 @@ $body
 $prompt") || echo "pi failed for GH-$n"
 }
 
-for n in $(issues "$@"); do run_issue "$n"; done
+for n in $(issues "$@"); do
+  if has_open_pr "$n"; then
+    echo "GH-$n: open PR already exists, skipping"
+  else
+    run_issue "$n"
+  fi
+done
