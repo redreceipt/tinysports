@@ -105,7 +105,7 @@ SYMPHONY_LABELS="bug" ./symphony.sh  # only `bug`-labeled issues
 ./symphony.sh --model 'anthropic/*sonnet*'  # non-default pi model (or SYMPHONY_MODEL)
 ```
 
-How it works: `symphony.sh` runs a pi triage pass first (owns `bug`/`blocked` labels, with comments), then prunes workspaces whose issue is closed, then services open `symphony/` PRs (failing CI + review feedback, pushed to the same branch), then works open issues oldest-first with `bug`s ahead and `blocked` skipped. pi owns the implementation: branch, commits, and PR. Each run first prunes workspaces whose issue is closed, then picks up open issues oldest-first with `bug`s ahead of the rest; re-runs skip issues that already have an open PR. Label an issue `blocked` to keep it out of the queue (dependencies, waiting on design). Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
+How it works: `symphony.sh` runs a pi triage pass first (owns `bug`/`blocked` labels, with comments), then prunes workspaces whose issue is closed, then services open `symphony/` PRs (failing CI + review feedback, pushed to the same branch), then works open issues oldest-first with `bug`s ahead and `blocked` skipped. When the queue is empty, a QA pass logs de-duplicated new issues before sleeping. pi owns the implementation: branch, commits, and PR. Each run first prunes workspaces whose issue is closed, then picks up open issues oldest-first with `bug`s ahead of the rest; re-runs skip issues that already have an open PR. Label an issue `blocked` to keep it out of the queue (dependencies, waiting on design). Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
 
 ## TestFlight
 

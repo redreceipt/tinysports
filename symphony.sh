@@ -1,6 +1,7 @@
 #!/bin/bash
 # Symphony loop for TinySports using GitHub Issues + pi.
 # Polls open issues, one workspace per issue, one pi run per issue.
+# When the queue is empty, one QA pass files de-duplicated issues before sleeping.
 # pi owns the whole implementation: branch, commits, PR; then services open PRs (CI + feedback).
 # ponytail: sequential, one issue at a time; parallelize with xargs -P if throughput matters
 # Usage: ./symphony.sh [--model <pattern>] [issue# ...]
@@ -106,6 +107,19 @@ service_prs() {
   done
 }
 
+qa_pass() {
+  # Empty queue: QA the working tree and log genuinely new issues (deduped against open ones).
+  local dir="$ROOT/QA" prompt
+  if [ ! -d "$dir/.git" ]; then
+    gh repo clone "$REPO" "$dir" -- --depth 1
+  fi
+  (cd "$dir" && git pull --ff-only 2>/dev/null) || true
+  prompt="$(cat "$dir/WORKFLOW.md" 2>/dev/null || cat WORKFLOW.md)"
+  (cd "$dir" && run_pi "QA pass in $REPO: no open actionable issues, so hunt for new ones. Exercise the watch app (TinySportsWatchApp/) and API (api/) end to end; first run \`gh issue list --repo $REPO --state open --limit 50\` and open each candidate to check for duplicates. File only real, reproducible bugs/gaps with \`gh issue create\` (repro steps, expected vs actual); skip anything already reported. Do not write code, branch, or open PRs.
+---
+$prompt") || echo "qa pass failed"
+}
+
 SLEEP="${SYMPHONY_SLEEP:-300}"
 
 while true; do
@@ -127,7 +141,9 @@ while true; do
   if [ -n "$next" ]; then
     run_issue "$next"
   else
-    echo "no actionable issues, sleeping ${SLEEP}s"
+    echo "no actionable issues, running QA pass"
+    qa_pass
+    echo "qa pass done, sleeping ${SLEEP}s"
     sleep "$SLEEP"
   fi
 done
