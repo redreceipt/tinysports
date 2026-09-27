@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- CarPlay category must be approved by Apple for distribution; dev/simulator connects without it. -->
-	<key>com.apple.developer.playable-content</key>
+	<!-- Placeholder CarPlay category; replace with the Apple-approved com.apple.developer.carplay-* category before distribution. Dev/simulator connects without it. -->
+	<key>com.apple.developer.carplay-audio</key>
 	<true/>
 </dict>
 </plist>

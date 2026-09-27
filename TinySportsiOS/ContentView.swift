@@ -60,16 +60,22 @@ struct ContentView: View {
     }
 
     private func load() async {
+        let requested = league
         isLoading = true
         errorMessage = nil
+        defer { if requested == league { isLoading = false } }
         do {
-            let response = try await service.fetchScores(for: league, dayOffset: 0)
+            let response = try await service.fetchScores(for: requested, dayOffset: 0)
+            try Task.checkCancellation()
+            guard requested == league else { return }
             games = response.games.sorted { $0.startTime < $1.startTime }
+        } catch is CancellationError {
+            return
         } catch {
+            guard requested == league else { return }
             games = []
             errorMessage = error.localizedDescription
         }
-        isLoading = false
     }
 }
 
