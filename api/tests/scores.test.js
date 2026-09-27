@@ -182,6 +182,26 @@ test("normalizeScoreboard flattens UFC fight cards to one game per fight", async
   assert.equal(result.games[1].status, "scheduled");
 });
 
+test("normalizeScoreboard preserves indeterminate UFC outcomes as null", () => {
+  const result = normalizeScoreboard({
+    events: [{
+      id: "draw-card",
+      date: "2026-09-26T21:00Z",
+      competitions: [{
+        id: "draw-fight",
+        status: { type: { state: "post", shortDetail: "Final" } },
+        competitors: [
+          { id: "1", athlete: { displayName: "Fighter A", shortName: "F. A" } },
+          { id: "2", athlete: { displayName: "Fighter B", shortName: "F. B" } }
+        ]
+      }]
+    }]
+  }, "ufc");
+
+  assert.equal(result.games[0].homeTeam.winner, null);
+  assert.equal(result.games[0].awayTeam.winner, null);
+});
+
 test("ufc scoreboard and teams endpoints accept the league", async () => {
   const payload = await loadFixture("espn-ufc.json");
   const scores = await runHandlerWithPayload(payload, { league: "ufc" });

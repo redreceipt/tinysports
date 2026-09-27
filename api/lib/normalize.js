@@ -34,7 +34,7 @@ function normalizeTeam(team) {
       name: athlete.displayName || athlete.fullName || athlete.shortName || abbreviation,
       abbreviation,
       score: Number.parseInt(team?.score ?? "0", 10) || 0,
-      winner: team?.winner === true
+      winner: team?.winner ?? null
     };
   }
 
@@ -45,7 +45,7 @@ function normalizeTeam(team) {
     name: team?.team?.displayName || team?.team?.shortDisplayName || abbreviation,
     abbreviation,
     score: Number.parseInt(team?.score ?? "0", 10) || 0,
-    winner: team?.winner === true
+    winner: team?.winner ?? null
   };
 }
 
