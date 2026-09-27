@@ -10,6 +10,13 @@ ROOT="${SYMPHONY_WORKSPACE_ROOT:-$HOME/code/symphony-workspaces/tinysports}"
 LABELS="${SYMPHONY_LABELS:-}" # e.g. "bug"; empty = all open issues
 mkdir -p "$ROOT"
 
+cleanup() {
+  # Drop workspaces whose issue is closed; keeps disk bounded across runs.
+  for n in $(gh issue list --repo "$REPO" --state closed --limit 100 --json number --jq '.[].number'); do
+    rm -rf "${ROOT:?}/GH-$n"
+  done
+}
+
 # Open PRs, fetched once per run so re-runs skip issues already in flight.
 prs_json="$(gh pr list --repo "$REPO" --state open --limit 50 --json number,title,body)"
 
@@ -23,7 +30,11 @@ issues() {
   elif [ $# -gt 0 ]; then
     echo "$1"
   else
-    gh issue list --repo "$REPO" --state open --limit 50 --json number --jq '.[].number'
+    # Oldest first, bugs before the rest, `blocked`-labeled issues skipped.
+    gh issue list --repo "$REPO" --state open --limit 50 --json number,labels,createdAt --jq '
+      map(select((.labels | map(.name) | map(ascii_downcase) | index("blocked") | not)))
+      | sort_by([(if (.labels | map(.name) | map(ascii_downcase) | index("bug")) then 0 else 1 end), .createdAt])
+      | .[].number'
   fi
 }
 
@@ -44,6 +55,8 @@ $body
 ---
 $prompt") || echo "pi failed for GH-$n"
 }
+
+cleanup
 
 for n in $(issues "$@"); do
   if has_open_pr "$n"; then
