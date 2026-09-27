@@ -396,6 +396,43 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(interval, 3_600)
     }
 
+    func testRefreshPolicyBackgroundWakeClampsLiveCadenceToBudget() {
+        let referenceDate = Date(timeIntervalSince1970: 1_710_000_000)
+        let next = RefreshPolicy.nextRefreshDate(
+            from: referenceDate,
+            games: [makeGame(status: .live)],
+            dayOffset: 0
+        )
+
+        XCTAssertEqual(
+            next.timeIntervalSince(referenceDate),
+            TimeInterval(RefreshPolicy.backgroundMinIntervalSeconds)
+        )
+    }
+
+    func testRefreshPolicyBackgroundWakeKeepsQuietCadence() {
+        let referenceDate = Date(timeIntervalSince1970: 1_710_000_000)
+        let next = RefreshPolicy.nextRefreshDate(
+            from: referenceDate,
+            games: [makeGame(status: .final)],
+            dayOffset: -1
+        )
+
+        XCTAssertEqual(
+            next.timeIntervalSince(referenceDate),
+            TimeInterval(RefreshPolicy.quietIntervalSeconds)
+        )
+    }
+
+    func testRefreshPolicyBatteryBudgetTable() {
+        // Worst-case requests/day per tier: live freshness costs ~180x quiet.
+        XCTAssertEqual(RefreshPolicy.maxRequestsPerDay(intervalSeconds: 20), 4_320)
+        XCTAssertEqual(RefreshPolicy.maxRequestsPerDay(intervalSeconds: 60), 1_440)
+        XCTAssertEqual(RefreshPolicy.maxRequestsPerDay(intervalSeconds: 300), 288)
+        XCTAssertEqual(RefreshPolicy.maxRequestsPerDay(intervalSeconds: 900), 96)
+        XCTAssertEqual(RefreshPolicy.maxRequestsPerDay(intervalSeconds: 3_600), 24)
+    }
+
     func testDayOffsetIsIncludedInBoardCacheKey() async {
         let store = ScoresStore(service: PreviewScoresService(), userDefaults: makeIsolatedDefaults())
 

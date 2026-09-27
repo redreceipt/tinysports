@@ -57,6 +57,27 @@ xcodebuild test -scheme "TinySports Watch Tests" -destination 'platform=watchOS 
 
 Replace the simulator name with any available Apple Watch simulator on your machine.
 
+## Refresh strategy (GH-17)
+
+One model drives foreground, complications, and alerts: `RefreshPolicy`
+(`TinySportsWatchApp/Support/RefreshPolicy.swift`). `ScoresStore` delegates
+to it — no separate timers per surface.
+
+| Game state | Interval | Worst case / day | Background behavior |
+|---|---|---|---|
+| Live | 20s | 4,320 req | Foreground only; background wakes clamp to 15min |
+| Starting within 30min | 60s | 1,440 req | 15min clamp; game-start alert scheduled from state |
+| Today, no live/soon game | 5min | 288 req | No wake; timeline shows cached state |
+| Tomorrow | 15min | 96 req | No wake |
+| Past / 2+ days out / empty | 1h | 24 req | No wake |
+
+Tradeoff: live 20s polling costs ~180x the quiet tier, so it only runs while
+the app is foreground and a game is actually live. Background
+(`WKApplication` refresh / WidgetKit timeline) reuses the same tiers via
+`RefreshPolicy.nextRefreshDate`, clamped to at most one wake per 15 minutes
+— complications stay warm around game starts without burning battery on
+final/empty days.
+
 ## Symphony (GitHub Issues + pi)
 
 Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/symphony): open issues become isolated `pi` runs, one workspace per issue, PR on success.
