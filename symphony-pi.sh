@@ -49,7 +49,7 @@ run_issue() {
   body="$(gh issue view "$n" --repo "$REPO" --json body --jq .body)"
 
   if [ ! -d "$dir/.git" ]; then
-    git clone --depth 1 "git@github.com:$REPO.git" "$dir"
+    gh repo clone "$REPO" "$dir" -- --depth 1
   fi
 
   prompt="$(cat "$dir/WORKFLOW.md" 2>/dev/null || cat WORKFLOW.md)"
