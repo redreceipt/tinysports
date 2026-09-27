@@ -51,7 +51,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     func templateApplicationScene(
         _ scene: CPTemplateApplicationScene,
-        didDisconnectInterfaceController interfaceController: CPInterfaceController
+        didDisconnect interfaceController: CPInterfaceController
     ) {
         self.interfaceController = nil
     }
@@ -79,36 +79,70 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func showGames(for league: League) {
-        let loading = CPListSection(items: [
-            CPListItem(text: "Loading…", detailText: nil, image: nil, accessoryImage: nil, accessoryType: .none)
-        ])
-        interfaceController?.pushTemplate(
-            CPListTemplate(title: league.title, sections: [loading]), animated: true, completion: nil
+        let loading = CPListTemplate(
+            title: league.title,
+            sections: [CPListSection(items: [
+                CPListItem(text: "Loading…", detailText: nil, image: nil, accessoryImage: nil, accessoryType: .none)
+            ], header: league.title, sectionIndexTitle: nil)]
         )
+        interfaceController?.pushTemplate(loading, animated: true, completion: nil)
 
-        Task { [weak self] in
+        Task { [weak self, weak loading] in
             guard let self else { return }
-            let games = ((try? await service.fetchScores(for: league, dayOffset: 0))?.games ?? [])
-                .sorted { $0.startTime < $1.startTime }
-            let empty = CPListItem(
-                text: "No games today", detailText: nil, image: nil, accessoryImage: nil, accessoryType: .none
-            )
-            let items: [CPListItem] = games.isEmpty
-                ? [empty]
-                : games.map { game in
-                    CPListItem(
-                        text: CarPlayText.title(for: game),
-                        detailText: CarPlayText.detail(for: game),
-                        image: nil,
-                        accessoryImage: nil,
-                        accessoryType: .none
-                    )
-                }
-            let section = CPListSection(items: items, header: league.title, sectionIndexTitle: nil)
-            interfaceController?.popTemplate(animated: false, completion: nil)
-            interfaceController?.pushTemplate(
-                CPListTemplate(title: league.title, sections: [section]), animated: true, completion: nil
-            )
+            let result: Result<[GameSummary], Error>
+            do {
+                let games = try await service.fetchScores(for: league, dayOffset: 0).games
+                    .sorted { $0.startTime < $1.startTime }
+                result = .success(games)
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run {
+                // Only replace the loading screen if the user hasn't navigated away.
+                guard let interfaceController = self.interfaceController,
+                      let loading,
+                      interfaceController.topTemplate === loading else { return }
+                interfaceController.popTemplate(animated: false, completion: nil)
+                interfaceController.pushTemplate(
+                    self.gamesTemplate(for: league, result: result), animated: true, completion: nil
+                )
+            }
         }
+    }
+
+    private func gamesTemplate(for league: League, result: Result<[GameSummary], Error>) -> CPListTemplate {
+        let items: [CPListItem]
+        switch result {
+        case .success(let games) where !games.isEmpty:
+            items = games.map { game in
+                CPListItem(
+                    text: CarPlayText.title(for: game),
+                    detailText: CarPlayText.detail(for: game),
+                    image: nil,
+                    accessoryImage: nil,
+                    accessoryType: .none
+                )
+            }
+        case .success:
+            items = [CPListItem(
+                text: "No games today", detailText: nil, image: nil, accessoryImage: nil, accessoryType: .none
+            )]
+        case .failure(let error):
+            let retry = CPListItem(
+                text: "Couldn't load scores",
+                detailText: error.localizedDescription,
+                image: nil,
+                accessoryImage: nil,
+                accessoryType: .disclosureIndicator
+            )
+            retry.handler = { [weak self] _, completion in
+                completion()
+                self?.interfaceController?.popTemplate(animated: false, completion: nil)
+                self?.showGames(for: league)
+            }
+            items = [retry]
+        }
+        let section = CPListSection(items: items, header: league.title, sectionIndexTitle: nil)
+        return CPListTemplate(title: league.title, sections: [section])
     }
 }

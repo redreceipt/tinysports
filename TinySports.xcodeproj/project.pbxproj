@@ -12,6 +12,7 @@
 		2A99A7BFDDB571C7ED5E5EDF /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858252978884012110E966AC /* ContentView.swift */; };
 		4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3426990445292B337784E065 /* ScoreboardView.swift */; };
 		54867D4B9F834355D39853F3 /* ScoreStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90BBF26A4BB102B549726F75 /* ScoreStoreTests.swift */; };
+		5AF53177AE479C0A9A759E98 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2E643C2CFB3C771594DEEF83 /* Assets.xcassets */; };
 		60AF7F679EB90883E5F8A98C /* TeamCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B089592EB7C93CB0A3E6F9 /* TeamCatalog.swift */; };
 		684BB9A9CD96F6DD5C2A14BF /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */; };
 		813146F61AFFD20156131003 /* BrandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A618A0C3F0706DA278A4183 /* BrandPalette.swift */; };
@@ -92,6 +93,7 @@
 		D2127F02FB8C170FC6C5CA15 /* ScoreModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreModels.swift; sourceTree = "<group>"; };
 		E5B089592EB7C93CB0A3E6F9 /* TeamCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCatalog.swift; sourceTree = "<group>"; };
 		F0F05EDFA8204BD64BB029F5 /* TinySports iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "TinySports iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		F7A69CA7C94383A241EF04C5 /* TinySportsiOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TinySportsiOS.entitlements; sourceTree = "<group>"; };
 		F9A4A2152B234465A6BDFAB7 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -102,6 +104,7 @@
 				6DD5043DD0F424951B5338AC /* CarPlaySceneDelegate.swift */,
 				858252978884012110E966AC /* ContentView.swift */,
 				70D76AACED72B9C5CF1E387E /* Info.plist */,
+				F7A69CA7C94383A241EF04C5 /* TinySportsiOS.entitlements */,
 				B51A1AE439542DD19D0F7361 /* TinySportsIOSApp.swift */,
 			);
 			path = TinySportsiOS;
@@ -258,6 +261,7 @@
 			buildConfigurationList = DC7833919E96806711DB1555 /* Build configuration list for PBXNativeTarget "TinySports iOS" */;
 			buildPhases = (
 				3CC566107C27870A689ADC9A /* Sources */,
+				F3486193980BE9DB7B7AFCDF /* Resources */,
 			);
 			buildRules = (
 			);
@@ -340,6 +344,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				97600941AE03160779035261 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F3486193980BE9DB7B7AFCDF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5AF53177AE479C0A9A759E98 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -643,6 +655,7 @@
 			baseConfigurationReference = 53D898F44EC887DA6F595EA4 /* Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = TinySportsiOS/TinySportsiOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
@@ -685,6 +698,7 @@
 			baseConfigurationReference = C60FCA8B01EAE19531F0455B /* Debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = TinySportsiOS/TinySportsiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;

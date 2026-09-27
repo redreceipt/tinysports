@@ -66,6 +66,7 @@ struct ContentView: View {
             let response = try await service.fetchScores(for: league, dayOffset: 0)
             games = response.games.sorted { $0.startTime < $1.startTime }
         } catch {
+            games = []
             errorMessage = error.localizedDescription
         }
         isLoading = false
