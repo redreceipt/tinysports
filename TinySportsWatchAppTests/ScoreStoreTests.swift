@@ -70,6 +70,11 @@ final class ScoreStoreTests: XCTestCase {
 
     private actor CountingScoresService: ScoresFetching {
         private(set) var calls: [(league: League, dayOffset: Int)] = []
+        private var responses: [League: [Int: ScoreboardResponse]] = [:]
+
+        func setResponses(_ responses: [League: [Int: ScoreboardResponse]]) {
+            self.responses = responses
+        }
 
         func fetchScores(for league: League) async throws -> ScoreboardResponse {
             ScoreboardResponse(
@@ -81,7 +86,7 @@ final class ScoreStoreTests: XCTestCase {
 
         func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
             calls.append((league, dayOffset))
-            return ScoreboardResponse(
+            return responses[league]?[dayOffset] ?? ScoreboardResponse(
                 league: league,
                 updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                 games: []
@@ -717,6 +722,28 @@ final class ScoreStoreTests: XCTestCase {
         await store.refreshCurrentLeague()
 
         XCTAssertNil(store.errorMessage)
+    }
+
+    func testRefreshVisibleRangeFetchesSelectedDayOnlyWhenItHasGames() async {
+        let service = CountingScoresService()
+        await service.setResponses([
+            .nfl: [
+                0: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .scheduled, dayOffset: 0)]
+                )
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refreshVisibleRange()
+
+        let totalCount = await service.totalCount(for: .nfl)
+        let selectedDayCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(totalCount, 1)
+        XCTAssertEqual(selectedDayCount, 1)
+        XCTAssertEqual(store.selectedDayOffset, 0)
     }
 
     func testChangingLeaguesFromNonDefaultDayDoesNotDoubleFetchDefaultDay() async {
