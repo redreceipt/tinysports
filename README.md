@@ -57,6 +57,18 @@ xcodebuild test -scheme "TinySports Watch Tests" -destination 'platform=watchOS 
 
 Replace the simulator name with any available Apple Watch simulator on your machine.
 
+## Symphony (GitHub Issues + pi)
+
+Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/symphony): open issues become isolated `pi` runs, one workspace per issue, PR on success.
+
+```bash
+./symphony-pi.sh 72        # run one issue
+./symphony-pi.sh            # poll all open issues
+SYMPHONY_LABELS="bug" ./symphony-pi.sh  # only `bug`-labeled issues
+```
+
+How it works: `symphony-pi.sh` lists open issues with `gh`, clones/updates `~/code/symphony-workspaces/tinysports/GH-<n>` (override with `SYMPHONY_WORKSPACE_ROOT`), runs `pi -p` with the issue + `WORKFLOW.md` prompt, then pushes branch `symphony/GH-<n>` and opens a PR. Auth is via `gh` — no token env vars needed. `WORKFLOW.md` holds the shared prompt and issue-tracker config.
+
 ## TestFlight
 
 The app is configured as a standalone watchOS app (`WKWatchOnly = true`), so it can be distributed through App Store Connect and tested in TestFlight without an iPhone companion app.
