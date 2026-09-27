@@ -8,6 +8,7 @@ struct RootTabView: View {
     var body: some View {
         NavigationStack {
             ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
+                .tint(BrandPalette.accent)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink {

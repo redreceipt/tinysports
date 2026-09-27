@@ -84,9 +84,16 @@ private struct GameRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(game.statusText)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(statusColor)
+                HStack(spacing: 4) {
+                    if game.status == .live {
+                        Circle()
+                            .fill(BrandPalette.success)
+                            .frame(width: 6, height: 6)
+                    }
+                    Text(game.statusText)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(statusColor)
+                }
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
@@ -110,26 +117,26 @@ private struct GameRowView: View {
     private var statusColor: Color {
         switch game.status {
         case .scheduled:
-            return .secondary
+            return BrandPalette.line
         case .live:
             return BrandPalette.accent
         case .final:
-            return .secondary
+            return BrandPalette.line
         }
     }
 
     private func teamLine(_ team: TeamScore, isLeader: Bool) -> some View {
         HStack(spacing: 8) {
             Text(team.abbreviation)
-                .font(.headline.monospaced())
-                .foregroundStyle(isLeader ? .primary : .secondary)
+                .font(.headline.monospaced().width(.condensed))
+                .foregroundStyle(isLeader ? BrandPalette.primaryText : BrandPalette.line)
                 .frame(width: 40, alignment: .leading)
 
             Spacer()
 
             Text("\(team.score)")
-                .font(.title3.monospacedDigit().weight(.semibold))
-                .foregroundStyle(isLeader ? .primary : .secondary)
+                .font(.title2.monospacedDigit().weight(.semibold))
+                .foregroundStyle(isLeader ? BrandPalette.primaryText : BrandPalette.line)
         }
     }
 }
