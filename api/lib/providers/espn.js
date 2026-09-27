@@ -66,7 +66,10 @@ function expandDateRange(range) {
 }
 
 function isValidDateString(value) {
-  return /^\d{8}(-\d{8})?$/.test(value);
+  if (!/^\d{8}(-\d{8})?$/.test(value)) {
+    return false;
+  }
+  return value.split("-").every((part) => parseDateString(part) != null);
 }
 
 async function fetchDateOrRange(baseURL, requestedDate, fetchImpl) {
