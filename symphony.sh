@@ -3,7 +3,23 @@
 # Polls open issues, one workspace per issue, one pi run per issue.
 # pi owns the whole implementation: branch, commits, PR; then services open PRs (CI + feedback).
 # ponytail: sequential, one issue at a time; parallelize with xargs -P if throughput matters
+# Usage: ./symphony.sh [--model <pattern>] [issue# ...]
+#   --model, -m: pi model pattern (default: pi default; env SYMPHONY_MODEL)
 set -euo pipefail
+
+MODEL="${SYMPHONY_MODEL:-}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -m|--model) MODEL="$2"; shift 2;;
+    --model=*) MODEL="${1#--model=}"; shift;;
+    --) shift; break;;
+    --*) echo "unknown option: $1" >&2; exit 1;;
+    *) break;;
+  esac
+done
+PI_ARGS=()
+[ -n "$MODEL" ] && PI_ARGS=(--model "$MODEL")
+run_pi() { if [ -n "$MODEL" ]; then pi --model "$MODEL" -p "$1"; else pi -p "$1"; fi; }
 
 REPO="redreceipt/tinysports"
 ROOT="${SYMPHONY_WORKSPACE_ROOT:-$HOME/code/symphony-workspaces/tinysports}"
@@ -12,7 +28,7 @@ mkdir -p "$ROOT"
 
 triage() {
   # pi owns labeling: marks bugs, (un)blocks issues with a comment. One pass.
-  (cd "$ROOT" && pi -p "Triage open issues in $REPO with gh. For each: add label \`bug\` if it reports broken behavior (remove it if clearly a feature request); add \`blocked\` with a comment naming the blocker if the issue states a dependency or wait; remove \`blocked\` with a comment when its reason is resolved. Use \`gh issue edit\`. Do not write code, open PRs, or touch anything else.") || echo "triage failed, continuing"
+  (cd "$ROOT" && run_pi "Triage open issues in $REPO with gh. For each: add label \`bug\` if it reports broken behavior (remove it if clearly a feature request); add \`blocked\` with a comment naming the blocker if the issue states a dependency or wait; remove \`blocked\` with a comment when its reason is resolved. Use \`gh issue edit\`. Do not write code, open PRs, or touch anything else.") || echo "triage failed, continuing"
 }
 
 cleanup() {
@@ -57,7 +73,7 @@ run_issue() {
   fi
 
   prompt="$(cat "$dir/WORKFLOW.md" 2>/dev/null || cat WORKFLOW.md)"
-  (cd "$dir" && pi -p "Issue GH-$n: $title
+  (cd "$dir" && run_pi "Issue GH-$n: $title
 
 $body
 
@@ -73,7 +89,7 @@ service_pr() {
   fi
   (cd "$dir" && git fetch origin "$branch" 2>/dev/null && git checkout "$branch" 2>/dev/null && git pull --ff-only 2>/dev/null) || echo "checkout $branch failed, continuing"
   prompt="$(cat "$dir/WORKFLOW.md" 2>/dev/null || cat WORKFLOW.md)"
-  (cd "$dir" && pi -p "Service open PR #$pr (branch $branch, issue GH-$n) in $REPO. Inspect with: gh pr view $pr --json checks,comments,reviews + gh pr checks $pr + gh api for unresolved review threads. Fix failing CI checks and address actionable review/PR feedback narrowly; ignore Vercel preview comments and stale/invalid threads. Validate per repo rules (npm test/lint, xcodebuild when available), refresh proof in ## Proof, push to the same branch. Do not merge, do not open a new PR, do not touch other checkouts. If already green with no actionable feedback, do nothing.
+  (cd "$dir" && run_pi "Service open PR #$pr (branch $branch, issue GH-$n) in $REPO. Inspect with: gh pr view $pr --json checks,comments,reviews + gh pr checks $pr + gh api for unresolved review threads. Fix failing CI checks and address actionable review/PR feedback narrowly; ignore Vercel preview comments and stale/invalid threads. Validate per repo rules (npm test/lint, xcodebuild when available), refresh proof in ## Proof, push to the same branch. Do not merge, do not open a new PR, do not touch other checkouts. If already green with no actionable feedback, do nothing.
 ---
 $prompt") || echo "pi failed for PR #$pr"
 }
