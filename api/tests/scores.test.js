@@ -327,5 +327,5 @@ test("fetchLeagueTeams requests an expanded team catalog", async () => {
 
   assert.ok(requestedURL instanceof URL);
   assert.equal(requestedURL.pathname.endsWith("/teams"), true);
-  assert.equal(requestedURL.searchParams.get("limit"), "500");
+  assert.equal(requestedURL.searchParams.get("limit"), "1000");
 });
