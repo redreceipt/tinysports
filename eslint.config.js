@@ -11,6 +11,8 @@ export default [
         fetch: true,
         crypto: true,
         URL: true,
+        process: true,
+        console: true,
       },
     },
     rules: {

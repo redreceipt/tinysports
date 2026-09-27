@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 @MainActor
 final class ScoresStore: ObservableObject {
@@ -56,6 +57,7 @@ final class ScoresStore: ObservableObject {
 
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
+    private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
     private var isActive = false
     private var suppressSelectedDayRefresh = false
@@ -152,8 +154,11 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
         } catch {
-            if !Self.isCancellation(error), dayOffset == selectedDayOffset {
-                errorMessage = error.localizedDescription
+            if !Self.isCancellation(error) {
+                logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
+                if dayOffset == selectedDayOffset {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
 
@@ -451,6 +456,9 @@ final class ScoresStore: ObservableObject {
         } catch {
             guard league == selectedLeague else { return }
 
+            if !Self.isCancellation(error) {
+                logger.error("Default scoreboard discovery failed: \(String(describing: error), privacy: .public)")
+            }
             didFetchDefaultScoreboard = false
             didSearchExtendedPreviousDays = false
             didSearchExtendedFutureDays = false
