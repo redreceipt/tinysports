@@ -59,6 +59,8 @@ struct ScoreboardView: View {
             List {
                 rows(games: games, favorites: favorites)
             }
+            .scrollContentBackground(.hidden)
+            .background(BrandPalette.background)
         }
     }
 
@@ -103,24 +105,25 @@ private struct GameRowView: View {
             }
         }
         .padding(.vertical, 2)
+        .listRowBackground(BrandPalette.panel)
     }
 
     private var statusColor: Color {
         switch game.status {
         case .scheduled:
-            return .secondary
+            return BrandPalette.line
         case .live:
-            return BrandPalette.accent
+            return BrandPalette.live
         case .final:
-            return .secondary
+            return BrandPalette.line
         }
     }
 
     private func teamLine(_ team: TeamScore, isLeader: Bool, showScore: Bool) -> some View {
         HStack(spacing: 8) {
             Text(team.abbreviation)
-                .font(.headline.monospaced())
-                .foregroundStyle(isLeader ? .primary : .secondary)
+                .font(.headline.monospaced().width(.condensed))
+                .foregroundStyle(isLeader ? .white : BrandPalette.line)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(width: 40, alignment: .leading)
@@ -129,8 +132,8 @@ private struct GameRowView: View {
 
             if showScore {
                 Text("\(team.score)")
-                    .font(.title3.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(isLeader ? .primary : .secondary)
+                    .font(.title2.monospacedDigit().weight(.semibold).width(.condensed))
+                    .foregroundStyle(isLeader ? BrandPalette.accent : BrandPalette.line)
             }
         }
     }
