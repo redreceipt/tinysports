@@ -110,11 +110,26 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
-    private func gamesTemplate(for league: League, result: Result<[GameSummary], Error>) -> CPListTemplate {
+    private func gamesTemplate(
+        for league: League,
+        result: Result<[GameSummary], Error>,
+        page: Int = 0
+    ) -> CPListTemplate {
         let items: [CPListItem]
+        var header = league.title
         switch result {
         case .success(let games) where !games.isEmpty:
-            items = games.map { game in
+            // ponytail: paginate — CarPlay only displays the first
+            // CPListTemplate.maximumItemCount items per template; page the
+            // rest behind a More item instead of silently dropping games.
+            let pageSize = max(1, Int(CPListTemplate.maximumItemCount) - 1)
+            let start = min(page * pageSize, games.count)
+            let end = min(start + pageSize, games.count)
+            let slice = Array(games[start..<end])
+            if games.count > pageSize {
+                header = "\(league.title) (\(start + 1)–\(end) of \(games.count))"
+            }
+            items = slice.map { game in
                 CPListItem(
                     text: CarPlayText.title(for: game),
                     detailText: CarPlayText.detail(for: game),
@@ -122,7 +137,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     accessoryImage: nil,
                     accessoryType: .none
                 )
-            }
+            } + moreItemIfNeeded(for: league, result: result, page: page, end: end, total: games.count)
         case .success:
             items = [CPListItem(
                 text: "No games today", detailText: nil, image: nil, accessoryImage: nil, accessoryType: .none
@@ -142,7 +157,34 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             }
             items = [retry]
         }
-        let section = CPListSection(items: items, header: league.title, sectionIndexTitle: nil)
+        let section = CPListSection(items: items, header: header, sectionIndexTitle: nil)
         return CPListTemplate(title: league.title, sections: [section])
+    }
+
+    private func moreItemIfNeeded(
+        for league: League,
+        result: Result<[GameSummary], Error>,
+        page: Int,
+        end: Int,
+        total: Int
+    ) -> [CPListItem] {
+        guard end < total else { return [] }
+        let more = CPListItem(
+            text: "More games (\(total - end) more)",
+            detailText: nil,
+            image: nil,
+            accessoryImage: nil,
+            accessoryType: .disclosureIndicator
+        )
+        more.handler = { [weak self] _, completion in
+            completion()
+            guard let self else { return }
+            interfaceController?.pushTemplate(
+                gamesTemplate(for: league, result: result, page: page + 1),
+                animated: true,
+                completion: nil
+            )
+        }
+        return [more]
     }
 }
