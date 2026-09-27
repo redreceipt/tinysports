@@ -68,7 +68,12 @@ struct ScoreboardView: View {
     @ViewBuilder
     private func rows(games: [GameSummary], favorites: Set<String>) -> some View {
         ForEach(games) { game in
-            GameRowView(game: game, highlighted: isFavorite(game, favorites: favorites))
+            GameRowView(
+                game: game,
+                league: scoresStore.selectedLeague,
+                favoritesStore: favoritesStore,
+                highlighted: isFavorite(game, favorites: favorites)
+            )
         }
     }
 
@@ -79,6 +84,8 @@ struct ScoreboardView: View {
 
 private struct GameRowView: View {
     let game: GameSummary
+    let league: League
+    @ObservedObject var favoritesStore: FavoritesStore
     let highlighted: Bool
 
     var body: some View {
@@ -100,9 +107,14 @@ private struct GameRowView: View {
             }
 
             VStack(spacing: 5) {
-                let showScore = game.status != .scheduled
-                teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score, showScore: showScore)
-                teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score, showScore: showScore)
+                if league == .ufc {
+                    fighterLine(game.awayTeam)
+                    fighterLine(game.homeTeam)
+                } else {
+                    let showScore = game.status != .scheduled
+                    teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score, showScore: showScore)
+                    teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score, showScore: showScore)
+                }
             }
         }
         .padding(.vertical, 2)
@@ -116,6 +128,28 @@ private struct GameRowView: View {
             return BrandPalette.accent
         case .final:
             return .secondary
+        }
+    }
+
+    private func fighterLine(_ fighter: TeamScore) -> some View {
+        let isFavorite = favoritesStore.isFavorite(teamID: fighter.id, in: league)
+
+        return HStack(spacing: 8) {
+            Text(fighter.name)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            Spacer()
+
+            Button {
+                favoritesStore.toggle(teamID: fighter.id, in: league)
+            } label: {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.caption)
+                    .foregroundStyle(isFavorite ? BrandPalette.favorite : .secondary)
+            }
+            .buttonStyle(.plain)
         }
     }
 

@@ -98,9 +98,21 @@ struct FavoritesView: View {
     }
 
     private func teams(for league: League) -> [TeamOption] {
-        let teams = remoteTeams[league] ?? TeamCatalog.teams(for: league)
+        let base = remoteTeams[league] ?? TeamCatalog.teams(for: league)
+
+        // Leagues without a team catalog (UFC fighters vary per card) still
+        // surface favorited entries so they stay manageable once added from the scoreboard.
+        if base.isEmpty {
+            return TeamCatalog.teams(favoriteOptions(for: league), matching: searchText)
+        }
+
+        let teams = base
 
         return TeamCatalog.teams(teams, matching: searchText)
+    }
+
+    private func favoriteOptions(for league: League) -> [TeamOption] {
+        favoritesStore.favorites(for: league).map { TeamOption(id: $0, name: $0) }.sorted { $0.name < $1.name }
     }
 
     private func loadRemoteTeams() async {

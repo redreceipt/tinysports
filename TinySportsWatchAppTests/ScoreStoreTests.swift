@@ -358,6 +358,21 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
     }
 
+    func testDisplayedGamesBringsFavoriteUFCFightFirst() async {
+        let defaults = makeIsolatedDefaults()
+        let favorites = FavoritesStore(userDefaults: defaults)
+        favorites.toggle(teamID: "Gaethje", in: .ufc)
+
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        store.selectedLeague = .ufc
+        await store.refreshCurrentLeague()
+
+        let games = store.displayedGames(for: favorites.favorites(for: .ufc), dayOffset: 0)
+
+        XCTAssertEqual(games.count, 2)
+        XCTAssertTrue(games.first?.homeTeam.id == "Gaethje" || games.first?.awayTeam.id == "Gaethje")
+    }
+
     func testActiveRefreshIntervalIsShortForLiveGames() {
         let interval = ScoresStore.activeRefreshIntervalSeconds(
             for: [makeGame(status: .live)],
