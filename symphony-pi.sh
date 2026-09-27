@@ -12,7 +12,7 @@ mkdir -p "$ROOT"
 
 triage() {
   # pi owns labeling: marks bugs, (un)blocks issues with a comment. One pass.
-  (cd "$ROOT" && pi -p "Triage open issues in $REPO with gh. For each: add label \`bug\` if it reports broken behavior (remove it if clearly a feature request); add \`blocked\` with a comment naming the blocker if the issue states a dependency or wait; remove \`blocked\` with a comment when its reason is resolved. Use \`gh issue edit\`. Do not write code, open PRs, or touch anything else.") || echo "triage failed, continuing"
+  (cd "$ROOT" && pi -p "Triage open issues in $REPO with gh. For each: add label \`bug\` if it reports broken behavior (remove it if clearly a feature request); add \`blocked\` with a comment naming the blocker if the issue states a dependency or wait; remove \`blocked\` with a comment when its reason is resolved. Always pass \`--repo $REPO\` to every gh command (this dir is not a git checkout). Use \`gh issue edit --add-label/--remove-label\` for labels and \`gh issue comment\` for comments. Do not write code, open PRs, or touch anything else.") || echo "triage failed, continuing"
 }
 
 cleanup() {
