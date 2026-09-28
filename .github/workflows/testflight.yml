@@ -24,12 +24,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Select Xcode 26 or later
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -1)" && xcodebuild -version
-      - name: Set build number
-        run: xcrun agvtool new-version -all "$(git rev-list --count HEAD)"
       - name: Write App Store Connect API key
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
