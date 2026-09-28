@@ -14,6 +14,7 @@ on:
       - 'ci_scripts/**'
       - 'ExportOptions-AppStoreConnect.plist'
       - '.github/workflows/testflight.yml'
+      - 'fastlane/**'
 
 concurrency:
   group: testflight
@@ -24,12 +25,21 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Select Xcode 26 or later
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -1)" && xcodebuild -version
       - name: Write App Store Connect API key
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
         run: echo "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+      - name: Resolve version
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: fastlane prepare_version
       - name: Archive
         run: >
           xcodebuild -scheme TinySports -configuration Release
@@ -47,6 +57,11 @@ jobs:
           -authenticationKeyPath /tmp/asc_api_key.p8
           -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
           -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+      - name: Distribute to Internal Testers
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: fastlane distribute_internal
       - name: Delete API key
         if: always()
         run: rm -f /tmp/asc_api_key.p8
