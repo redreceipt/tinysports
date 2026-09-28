@@ -1,0 +1,54 @@
+name: TestFlight
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'TinySportsWatchApp/**'
+      - 'TinySportsContainer/**'
+      - 'TinySportsWatchAppTests/**'
+      - 'Config/**'
+      - 'TinySports.xcodeproj/**'
+      - 'project.yml'
+      - 'ci_scripts/**'
+      - 'ExportOptions-AppStoreConnect.plist'
+      - '.github/workflows/testflight.yml'
+
+concurrency:
+  group: testflight
+  cancel-in-progress: true
+
+jobs:
+  upload:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set build number
+        run: xcrun agvtool new-version -all "$(git rev-list --count HEAD)"
+      - name: Write App Store Connect API key
+        env:
+          ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
+        run: echo "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
+      - name: Archive
+        run: >
+          xcodebuild -scheme TinySports -configuration Release
+          -destination 'generic/platform=iOS'
+          -allowProvisioningUpdates
+          -authenticationKeyPath /tmp/asc_api_key.p8
+          -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
+          -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+          archive -archivePath /tmp/TinySports.xcarchive
+      - name: Upload to TestFlight
+        run: >
+          xcodebuild -exportArchive -archivePath /tmp/TinySports.xcarchive
+          -exportOptionsPlist ExportOptions-AppStoreConnect.plist
+          -allowProvisioningUpdates
+          -authenticationKeyPath /tmp/asc_api_key.p8
+          -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
+          -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+      - name: Delete API key
+        if: always()
+        run: rm -f /tmp/asc_api_key.p8
