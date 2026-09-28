@@ -1,6 +1,6 @@
 ## TinySports App Store Submission
 
-Version: `0.3.0`
+Version: `0.3.1`
 Build: `9`
 Primary platform: `watchOS`
 Bundle IDs:
