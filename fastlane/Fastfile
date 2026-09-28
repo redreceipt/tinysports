@@ -99,6 +99,7 @@ lane :distribute_internal do
   pilot(
     api_key: asc_api_key,
     app_identifier: BUNDLE_ID,
+    app_platform: "ios",
     distribute_only: true,
     distribute_external: false,
     groups: [GROUP_NAME],
