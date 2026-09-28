@@ -70,8 +70,7 @@ def bump_kind
 end
 
 lane :prepare_version do
-  token = asc_api_key
-  Spaceship::ConnectAPI.token = token
+  asc_api_key # also sets Spaceship::ConnectAPI.token
   app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
   UI.user_error!("App not found: #{BUNDLE_ID}") if app.nil?
   latest = app.get_latest_app_store_version
