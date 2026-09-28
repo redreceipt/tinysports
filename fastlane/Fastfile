@@ -69,6 +69,7 @@ def bump_kind
   end
 end
 
+platform :ios do
 lane :prepare_version do
   asc_api_key # also sets Spaceship::ConnectAPI.token
   app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
@@ -103,4 +104,6 @@ lane :distribute_internal do
     groups: [GROUP_NAME],
     app_version: ENV.fetch("APP_VERSION")
   )
+end
+
 end
