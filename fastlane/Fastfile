@@ -96,15 +96,30 @@ lane :prepare_version do
 end
 
 lane :distribute_internal do
-  pilot(
-    api_key: asc_api_key,
-    app_identifier: BUNDLE_ID,
-    app_platform: "ios",
-    distribute_only: true,
-    distribute_external: false,
-    groups: [GROUP_NAME],
-    app_version: ENV.fetch("APP_VERSION")
-  )
+  asc_api_key
+  app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+  UI.user_error!("App not found: #{BUNDLE_ID}") if app.nil?
+  version = ENV.fetch("APP_VERSION")
+  cutoff = Time.now.utc - 15 * 60
+  deadline = Time.now + 30 * 60
+
+  build = nil
+  loop do
+    candidates = Spaceship::ConnectAPI::Build.all(
+      app_id: app.id, version: version, platform: "IOS", sort: "-uploadedDate", limit: 10
+    ).select { |b| Time.parse(b.uploaded_date.to_s) > cutoff }
+    build = candidates.first
+    break if build && build.processing_state != "PROCESSING"
+    UI.user_error!("Timed out waiting for build #{version} to upload") if Time.now > deadline
+    UI.message("Waiting for build #{version} to appear...")
+    sleep 60
+  end
+  UI.user_error!("Build #{version} did not process (#{build.processing_state})") unless build.processing_state == "VALID"
+
+  groups = app.get_beta_groups.select { |g| g.matches_identifiers?([GROUP_NAME]) }
+  UI.user_error!("Group not found: #{GROUP_NAME}") if groups.empty?
+  build.add_beta_groups(beta_groups: groups)
+  UI.message("Added build #{version} (#{build.version}) to #{GROUP_NAME}")
 end
 
 end
