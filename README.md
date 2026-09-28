@@ -111,6 +111,10 @@ How it works: `symphony.sh` runs a pi triage pass first (owns `bug`/`blocked` la
 
 The app is configured as a standalone watchOS app (`WKWatchOnly = true`), so it can be distributed through App Store Connect and tested in TestFlight without an iPhone companion app.
 
+### Auto-deploy
+
+Pushing to `main` with changes under `TinySportsWatchApp/`, `TinySportsContainer/`, `Config/`, `project.yml`, or the Xcode project auto-archives Release and uploads to TestFlight via `.github/workflows/testflight.yml`. It needs three repo secrets from an App Store Connect API key (Users and Access → Integrations, Admin role): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_B64` (base64 of the `.p8`). Build numbers are assigned by App Store Connect (`manageAppVersionAndBuildNumber` in `ExportOptions-AppStoreConnect.plist`). New uploads still need adding to the Internal Testers group in TestFlight before testers are notified.
+
 Before uploading:
 
 1. Open the project in Xcode and set your Apple team for the `TinySports` target under `Signing & Capabilities`.
