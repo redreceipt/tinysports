@@ -100,7 +100,7 @@ lane :distribute_internal do
   app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
   UI.user_error!("App not found: #{BUNDLE_ID}") if app.nil?
   version = ENV.fetch("APP_VERSION")
-  cutoff = Time.now.utc - 15 * 60
+  cutoff = Time.parse(ENV.fetch("UPLOAD_START"))
   deadline = Time.now + 30 * 60
 
   build = nil

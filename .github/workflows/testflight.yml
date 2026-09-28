@@ -40,6 +40,8 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: fastlane ios prepare_version
+      - name: Mark upload start
+        run: echo "UPLOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Archive
         run: >
           xcodebuild -scheme TinySports -configuration Release
