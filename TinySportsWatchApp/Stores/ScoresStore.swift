@@ -129,7 +129,10 @@ final class ScoresStore: ObservableObject {
         // current week, so the -1...7 window is still needed to find the first available
         // day, but only when today is empty). Neighbors otherwise load on demand via
         // selectedDayOffset.didSet.
-        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: showSpinnerForSelectedDay, force: true)
+        await refresh(
+            league: selectedLeague, dayOffset: selectedDayOffset,
+            showSpinner: showSpinnerForSelectedDay, force: true
+        )
 
         guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
 

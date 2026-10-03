@@ -726,7 +726,7 @@ final class ScoreStoreTests: XCTestCase {
                     league: .nfl,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .final, dayOffset: -1)]
-                ),
+                )
             ]
         ])
         let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
