@@ -1,6 +1,6 @@
 import { getProvider } from "./lib/provider.js";
 
-const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb"]);
+const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb", "ufc"]);
 const VALID_DATE = /^\d{8}(-\d{8})?$/;
 const LIVE_CACHE_CONTROL = "s-maxage=15, stale-while-revalidate=15";
 const TODAY_CACHE_CONTROL = "s-maxage=120, stale-while-revalidate=300";
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
   const date = req.query?.date == null ? undefined : String(req.query.date);
 
   if (!VALID_LEAGUES.has(league)) {
-    return json(res, 400, { error: "League must be nfl, nba, mlb, cfb, or cbb." });
+    return json(res, 400, { error: "League must be nfl, nba, mlb, cfb, cbb, or ufc." });
   }
 
   if (date != null && !VALID_DATE.test(date)) {

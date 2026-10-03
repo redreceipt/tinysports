@@ -26,6 +26,7 @@ enum League: String, CaseIterable, Codable, Identifiable {
     case mlb
     case cfb
     case cbb
+    case ufc
 
     var id: String { rawValue }
 
@@ -56,6 +57,11 @@ struct TeamScore: Codable, Hashable, Identifiable {
     let name: String
     let abbreviation: String
     let score: Int
+    // True when ESPN marks this competitor the winner (UFC fights have no scores).
+    // Optional so payloads without the key still decode; explicit nil keeps the
+    // defaulted memberwise param so existing constructions compile.
+    // swiftlint:disable:next implicit_optional_initialization
+    var winner: Bool? = nil
 }
 
 struct GameSummary: Codable, Hashable, Identifiable {

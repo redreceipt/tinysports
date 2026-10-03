@@ -321,6 +321,28 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertFalse(statusText.contains("8"))
     }
 
+    func testFavoriteNamesRoundTripForStableIds() {
+        let defaults = makeIsolatedDefaults()
+        let store = FavoritesStore(userDefaults: defaults)
+
+        store.toggle(teamID: "5063403", name: "Yazmin Jauregui", in: .ufc)
+        XCTAssertEqual(store.favoriteName(for: "5063403", in: .ufc), "Yazmin Jauregui")
+
+        let reloaded = FavoritesStore(userDefaults: defaults)
+        XCTAssertEqual(reloaded.favoriteName(for: "5063403", in: .ufc), "Yazmin Jauregui")
+
+        reloaded.toggle(teamID: "5063403", in: .ufc)
+        XCTAssertNil(reloaded.favoriteName(for: "5063403", in: .ufc))
+    }
+
+    func testUFCFinalMockFightMarksWinner() {
+        let games = MockData.scoreboard(for: .ufc, dayOffset: -1).games
+
+        XCTAssertEqual(games.count, 1)
+        XCTAssertEqual(games.first?.homeTeam.winner, true)
+        XCTAssertEqual(games.first?.awayTeam.winner, false)
+    }
+
     func testFavoritesPersistenceUsesLeagueBuckets() {
         let defaults = makeIsolatedDefaults()
 
@@ -361,6 +383,21 @@ final class ScoreStoreTests: XCTestCase {
 
         XCTAssertEqual(games.count, 2)
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
+    }
+
+    func testDisplayedGamesBringsFavoriteUFCFightFirst() async {
+        let defaults = makeIsolatedDefaults()
+        let favorites = FavoritesStore(userDefaults: defaults)
+        favorites.toggle(teamID: "Gaethje", in: .ufc)
+
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        store.selectedLeague = .ufc
+        await store.refreshCurrentLeague()
+
+        let games = store.displayedGames(for: favorites.favorites(for: .ufc), dayOffset: 0)
+
+        XCTAssertEqual(games.count, 2)
+        XCTAssertTrue(games.first?.homeTeam.id == "Gaethje" || games.first?.awayTeam.id == "Gaethje")
     }
 
     func testActiveRefreshIntervalIsShortForLiveGames() {

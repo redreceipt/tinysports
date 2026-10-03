@@ -5,7 +5,8 @@ const FEED_URLS = {
   nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
   mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard",
   cfb: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",
-  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard",
+  ufc: "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
 };
 
 const TEAM_URLS = {
@@ -13,7 +14,8 @@ const TEAM_URLS = {
   nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams",
   mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams",
   cfb: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",
-  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams"
+  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams",
+  ufc: "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/teams"
 };
 
 const DAY_MS = 86400000;
