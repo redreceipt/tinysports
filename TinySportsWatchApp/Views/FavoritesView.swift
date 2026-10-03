@@ -119,7 +119,7 @@ struct FavoritesView: View {
             }
 
             for await (league, teams) in group {
-                if let teams {
+                if let teams, !teams.isEmpty {
                     loadedTeams[league] = teams
                 }
             }
