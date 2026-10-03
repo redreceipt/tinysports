@@ -137,6 +137,7 @@ private struct GameRowView: View {
 }
 
 private struct ScoreboardMenuView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var scoresStore: ScoresStore
 
     var body: some View {
@@ -148,6 +149,7 @@ private struct ScoreboardMenuView: View {
                         isSelected: scoresStore.selectedLeague == league
                     ) {
                         scoresStore.selectedLeague = league
+                        dismiss()
                     }
                 }
             }
