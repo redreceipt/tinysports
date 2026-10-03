@@ -45,6 +45,7 @@ targets:
           CODE_SIGN_STYLE: Automatic
         Release:
           CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore com.redreceipt.tinysports
     dependencies:
       - target: TinySports Watch
         embed: true
@@ -95,6 +96,7 @@ targets:
           CODE_SIGN_STYLE: Automatic
         Release:
           CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore com.redreceipt.tinysports.watchkitapp
     sources:
       - path: TinySportsWatchApp/Assets.xcassets
       - path: TinySportsWatchApp/TinySportsApp.swift

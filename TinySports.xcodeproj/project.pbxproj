@@ -464,6 +464,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports.watchkitapp;
 				PRODUCT_MODULE_NAME = TinySports;
 				PRODUCT_NAME = "TinySports Watch";
+				PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.redreceipt.tinysports.watchkitapp";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -486,6 +487,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports;
 				PRODUCT_NAME = TinySports;
+				PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.redreceipt.tinysports";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";

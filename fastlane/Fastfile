@@ -70,12 +70,22 @@ def bump_kind
 end
 
 platform :ios do
+lane :initialize_signing do
+  setup_ci
+  match(api_key: asc_api_key, readonly: false)
+end
+
 lane :build_upload do
-  # CI path: signing comes from match (readonly), so no certificates are ever minted on runners.
+  setup_ci
   key = asc_api_key
   match(api_key: key, readonly: true)
-  gym(scheme: "TinySports", configuration: "Release", export_method: "app-store")
-  pilot(api_key: key, skip_waiting_for_build_processing: true)
+  build_number = latest_testflight_build_number(
+    api_key: key, app_identifier: BUNDLE_ID, version: ENV.fetch("APP_VERSION"), initial_build_number: 0
+  ) + 1
+  increment_build_number(build_number: build_number, xcodeproj: "TinySports.xcodeproj")
+  gym(scheme: "TinySports", configuration: "Release", export_method: "app-store",
+      export_options: { manageAppVersionAndBuildNumber: false })
+  pilot(api_key: key, app_identifier: BUNDLE_ID, app_platform: "ios", skip_waiting_for_build_processing: true)
 end
 
 lane :prepare_version do
