@@ -4,21 +4,10 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'TinySportsWatchApp/**'
-      - 'TinySportsContainer/**'
-      - 'TinySportsWatchAppTests/**'
-      - 'Config/**'
-      - 'TinySports.xcodeproj/**'
-      - 'project.yml'
-      - 'ci_scripts/**'
-      - 'ExportOptions-AppStoreConnect.plist'
-      - '.github/workflows/testflight.yml'
-      - 'fastlane/**'
 
 concurrency:
   group: testflight
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   upload:

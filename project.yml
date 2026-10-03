@@ -42,6 +42,8 @@ targets:
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
+        Release:
+          CODE_SIGN_IDENTITY: Apple Distribution
     dependencies:
       - target: TinySports Watch
         embed: true
@@ -89,6 +91,8 @@ targets:
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
+        Release:
+          CODE_SIGN_IDENTITY: Apple Distribution
     sources:
       - path: TinySportsWatchApp/Assets.xcassets
       - path: TinySportsWatchApp/TinySportsApp.swift
