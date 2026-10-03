@@ -77,9 +77,13 @@ async function fetchDateOrRange(baseURL, requestedDate, fetchImpl) {
     return fetchScoreboardURL(baseURL, requestedDate, fetchImpl);
   }
 
-  const scoreboards = await Promise.all(
+  const results = await Promise.allSettled(
     expandDateRange(requestedDate).map((date) => fetchScoreboardURL(baseURL, date, fetchImpl))
   );
+  const scoreboards = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (scoreboards.length === 0) {
+    throw results.find((r) => r.status === "rejected")?.reason ?? new Error("Upstream error");
+  }
 
   return mergeScoreboards(scoreboards);
 }
