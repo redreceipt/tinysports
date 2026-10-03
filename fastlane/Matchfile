@@ -1,0 +1,12 @@
+# match storage for TinySports signing assets (one cert + profiles, shared by CI).
+# Certs repo must exist as a private repo; CI clones it over HTTPS with
+# MATCH_GIT_BASIC_AUTHORIZATION (base64 "user:token"). Encryption password
+# comes from MATCH_PASSWORD. First-time init (local Mac, Apple ID with Admin):
+#   export MATCH_PASSWORD='<pick-a-strong-password>'
+#   fastlane match appstore
+# Afterwards CI runs readonly forever and never mints certificates.
+git_url("https://github.com/redreceipt/tinysports-certs.git")
+storage_mode("git")
+type("appstore")
+app_identifier(["com.redreceipt.tinysports", "com.redreceipt.tinysports.watchkitapp"])
+team_id("3GY3KC5KC7")

@@ -70,6 +70,14 @@ def bump_kind
 end
 
 platform :ios do
+lane :build_upload do
+  # CI path: signing comes from match (readonly), so no certificates are ever minted on runners.
+  key = asc_api_key
+  match(api_key: key, readonly: true)
+  gym(scheme: "TinySports", configuration: "Release", export_method: "app-store")
+  pilot(api_key: key, skip_waiting_for_build_processing: true)
+end
+
 lane :prepare_version do
   asc_api_key # also sets Spaceship::ConnectAPI.token
   app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
