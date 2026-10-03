@@ -102,6 +102,25 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private actor DelayedCountingService: ScoresFetching {
+        let response: ScoreboardResponse
+        private(set) var selectedDayCalls = 0
+
+        init(response: ScoreboardResponse) {
+            self.response = response
+        }
+
+        func fetchScores(for league: League) async throws -> ScoreboardResponse {
+            response
+        }
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            selectedDayCalls += 1
+            try? await Task.sleep(for: .milliseconds(200))
+            return response
+        }
+    }
+
     private actor FlakyDefaultScoresService: ScoresFetching {
         let response: ScoreboardResponse
         private var defaultCalls = 0
@@ -744,6 +763,84 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(totalCount, 1)
         XCTAssertEqual(selectedDayCount, 1)
         XCTAssertEqual(store.selectedDayOffset, 0)
+    }
+
+    func testActivatingAfterVisibleRangeFetchDoesNotRefetchSelectedDay() async {
+        let service = CountingScoresService()
+        await service.setResponses([
+            .nfl: [
+                0: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .scheduled, dayOffset: 0)]
+                )
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refreshVisibleRange()
+        let initialCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(initialCount, 1)
+
+        store.setActive(true)
+        try? await Task.sleep(for: .milliseconds(200))
+
+        let selectedDayCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(selectedDayCount, 1)
+        store.setActive(false)
+    }
+
+    func testActivatingDuringVisibleRangeFetchDoesNotRefetchSelectedDay() async {
+        let response = ScoreboardResponse(
+            league: .nfl,
+            updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+            games: [makeGame(status: .scheduled, dayOffset: 0)]
+        )
+        let service = DelayedCountingService(response: response)
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        let visibleRangeTask = Task { await store.refreshVisibleRange() }
+
+        let startDeadline = ContinuousClock.now + .seconds(2)
+        var startedCalls = await service.selectedDayCalls
+        while startedCalls == 0 {
+            if ContinuousClock.now >= startDeadline {
+                XCTFail("Expected selected-day fetch to start")
+                visibleRangeTask.cancel()
+                return
+            }
+
+            await Task.yield()
+            startedCalls = await service.selectedDayCalls
+        }
+
+        store.setActive(true)
+        await visibleRangeTask.value
+        try? await Task.sleep(for: .milliseconds(300))
+
+        let selectedDayCalls = await service.selectedDayCalls
+        XCTAssertEqual(selectedDayCalls, 1)
+        store.setActive(false)
+    }
+
+    func testActivatingWithoutRecentFetchRefreshesImmediately() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        store.setActive(true)
+
+        let deadline = ContinuousClock.now + .milliseconds(500)
+        while await service.count(for: .nfl, dayOffset: 0) == 0 {
+            if ContinuousClock.now >= deadline {
+                XCTFail("Expected immediate refresh on activation")
+                store.setActive(false)
+                return
+            }
+
+            await Task.yield()
+        }
+
+        store.setActive(false)
     }
 
     func testChangingLeaguesFromNonDefaultDayDoesNotDoubleFetchDefaultDay() async {

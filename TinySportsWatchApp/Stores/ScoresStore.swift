@@ -53,6 +53,8 @@ final class ScoresStore: ObservableObject {
     private let userDefaults: UserDefaults
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
+    private var inFlightRefreshes: Set<ScoreboardKey> = []
+    private var lastSelectedDayRefresh: (key: ScoreboardKey, date: Date)?
     private var isActive = false
     private var suppressSelectedDayRefresh = false
     private var discoveredPreviousDayOffset: Int?
@@ -94,8 +96,12 @@ final class ScoresStore: ObservableObject {
     private func startActiveRefreshLoop(refreshImmediately: Bool) {
         refreshTask?.cancel()
 
+        // ponytail: launch races the visible-range fetch against scene activation;
+        // skip the immediate refresh when the selected day just fetched (GH-111).
+        let shouldRefreshInitially = refreshImmediately && !hasFreshSelectedDayFetch()
+
         refreshTask = Task { [weak self] in
-            var shouldRefresh = refreshImmediately
+            var shouldRefresh = shouldRefreshInitially
 
             while !Task.isCancelled {
                 if shouldRefresh {
@@ -154,7 +160,20 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    private func hasFreshSelectedDayFetch() -> Bool {
+        let key = ScoreboardKey(league: selectedLeague, dayOffset: selectedDayOffset)
+        if inFlightRefreshes.contains(key) {
+            return true
+        }
+        guard let last = lastSelectedDayRefresh, last.key == key else { return false }
+        return Date().timeIntervalSince(last.date) < TimeInterval(activeRefreshIntervalSeconds())
+    }
+
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
+        let key = ScoreboardKey(league: league, dayOffset: dayOffset)
+        inFlightRefreshes.insert(key)
+        defer { inFlightRefreshes.remove(key) }
+
         if showSpinner {
             isLoading = true
         }
@@ -163,7 +182,10 @@ final class ScoresStore: ObservableObject {
 
         do {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
-            boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
+            boards[key] = scoreboard
+            if key == ScoreboardKey(league: selectedLeague, dayOffset: selectedDayOffset) {
+                lastSelectedDayRefresh = (key: key, date: Date())
+            }
         } catch {
             if !Self.isCancellation(error) {
                 logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
