@@ -713,6 +713,52 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertFalse(store.isLoading)
     }
 
+    func testSwipingBetweenFreshDaysSkipsRefetch() async {
+        let service = CountingScoresService()
+        await service.setResponses([
+            .nfl: [
+                0: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .final, dayOffset: 0)]
+                ),
+                -1: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .final, dayOffset: -1)]
+                )
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refresh(league: .nfl, dayOffset: 0, force: true)
+        await store.refresh(league: .nfl, dayOffset: -1, force: true)
+
+        store.selectedDayOffset = -1
+        try? await Task.sleep(for: .milliseconds(200))
+        store.selectedDayOffset = 0
+        try? await Task.sleep(for: .milliseconds(200))
+        await store.refresh(league: .nfl, dayOffset: -1)
+        await store.refresh(league: .nfl, dayOffset: 0)
+
+        let todayCount = await service.count(for: .nfl, dayOffset: 0)
+        let yesterdayCount = await service.count(for: .nfl, dayOffset: -1)
+        XCTAssertEqual(todayCount, 1)
+        XCTAssertEqual(yesterdayCount, 1)
+    }
+
+    func testForceRefreshBypassesFreshnessTTL() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refresh(league: .nfl, dayOffset: 0, force: true)
+        await store.refresh(league: .nfl, dayOffset: 0, force: true)
+        await store.refresh(league: .nfl, dayOffset: 0)
+
+        let todayCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(todayCount, 2)
+    }
+
     func testRefreshIgnoresCancellationError() async {
         let store = ScoresStore(
             service: ThrowingScoresService(error: ScoresServiceError.connectivity(URLError(.cancelled))),
