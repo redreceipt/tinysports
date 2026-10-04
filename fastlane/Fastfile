@@ -207,7 +207,27 @@ lane :promote do |options|
     next
   end
 
-  # skip_metadata also skips deliver\'s automatic_release setting; set it explicitly.
+  if options[:links_only].to_s == "true"
+    UI.user_error!("Create the editable store version before updating links.") unless edit
+    info = app.fetch_edit_app_info
+    UI.user_error!("No editable app information found.") unless info
+    privacy_url = "https://tinysports-beta.vercel.app/privacy"
+    support_url = "https://tinysports-beta.vercel.app/"
+    info.get_app_info_localizations.each { |loc| loc.update(attributes: { privacyPolicyUrl: privacy_url }) }
+    edit.get_app_store_version_localizations.each { |loc| loc.update(attributes: { supportUrl: support_url }) }
+    privacy = info.get_app_info_localizations
+    support = edit.get_app_store_version_localizations
+    unless !privacy.empty? && privacy.all? { |loc| loc.privacy_policy_url == privacy_url } &&
+           !support.empty? && support.all? { |loc| loc.support_url == support_url }
+      UI.user_error!("Store links were not confirmed; inspect App Store Connect.")
+    end
+    result = "Verified store links for #{edit.version_string}: privacy=#{privacy_url}, support=#{support_url}. No review submitted."
+    UI.success(result)
+    File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts(result) } if ENV["GITHUB_STEP_SUMMARY"]
+    next
+  end
+
+  # skip_metadata also skips deliver's automatic_release setting; set it explicitly.
   app.ensure_version!(selection[:version], platform: ASC_PLATFORM) unless edit
   edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
   edit.update(attributes: { releaseType: "AFTER_APPROVAL" })

@@ -2,6 +2,12 @@
 
 TinySports is a standalone Apple Watch MVP for live sports scores.
 
+## Support
+
+Visit [TinySports support](https://tinysports-beta.vercel.app/#support) or email [michael@neeley.dev](mailto:michael@neeley.dev) with your app version, watchOS version, and steps to reproduce the problem. Include the affected league and date for score problems. Do not send passwords or sensitive personal information.
+
+Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy) for details about local preferences, network requests, and service providers. The public site lives in `public/` and deploys with the API to Vercel; the source repository stays private.
+
 ## Repo layout
 
 - `TinySportsWatchApp/` watchOS SwiftUI app
@@ -151,13 +157,15 @@ This repo includes `ci_scripts/ci_post_clone.sh`, which sets `CURRENT_PROJECT_VE
 
 ### Promote to production
 
-A manually dispatched workflow (`.github/workflows/promote.yml`) submits the current TestFlight build for App Review via `fastlane ios promote`. It never rebuilds, re-uploads, or edits metadata/screenshots — it selects the already-uploaded binary and requests automatic release after approval. Apple review still applies; this does not bypass review or publish instantly. Only `workflow_dispatch` can publish: pushes and pull requests never submit, production execution is restricted to `main`, and promotion runs queue without cancelling earlier runs.
+A manually dispatched workflow (`.github/workflows/promote.yml`) submits the current TestFlight build for App Review via `fastlane ios promote`. Normal promotion never rebuilds, re-uploads, or edits metadata/screenshots — it selects the already-uploaded binary and requests automatic release after approval. Apple review still applies; this does not bypass review or publish instantly. Only `workflow_dispatch` can publish: pushes and pull requests never submit, production execution is restricted to `main`, and promotion runs queue without cancelling earlier runs.
 
 Required repo secrets (same App Store Connect API key as TestFlight auto-deploy, Admin role): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_B64` (base64 of the `.p8`). The key is decoded to `/tmp/asc_api_key.p8` during the run, never committed or logged, and deleted afterwards.
 
 App Store Connect prerequisites: the app record for the `com.redreceipt.tinysports` container exists on the iOS platform; the intended version has complete metadata, screenshots, export compliance, and review notes (see `APP_STORE_SUBMISSION.md`); the TestFlight build is processed (`VALID`) and not expired; no other version is in review or pending release.
 
 Manual dispatch: Actions → `Promote to production` → `Run workflow` (from `main`). Leave both inputs blank to promote the current build — the latest processed, non-expired TestFlight build for the open editable train, else the newest eligible train. Optionally pin `app_version` (e.g. `0.3.1`) and/or `build_number` (e.g. `9`) to submit a specific existing build; the lane validates it belongs to the app/version and is eligible before changing anything. The selected version/build and submission result are reported in the workflow summary.
+
+To repair store links without submitting, dispatch `Promote to production` with `update_store_links_only=true` and the intended version/build. This updates only the privacy and support URLs to the public Vercel site and verifies them; it does not change release notes or screenshots.
 
 For an authenticated **read-only preflight before merging**, manually dispatch the existing `TestFlight` workflow on the PR branch with `promotion_check=true`. It runs `fastlane ios promote dry_run:true` instead of signing, building, uploading, or distributing. The same local lane accepts pinned version/build inputs with `dry_run:true`.
 
