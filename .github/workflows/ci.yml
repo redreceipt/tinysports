@@ -50,6 +50,20 @@ jobs:
       - name: Run watchOS unit tests
         run: xcodebuild test -scheme "TinySports Watch Tests" -destination "platform=watchOS Simulator,id=${{ steps.simulator.outputs.id }}"
 
+  ios-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select iPhone simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          simulator_id="$(xcrun simctl list devices available --json | ruby -rjson -e 'devices = JSON.parse(STDIN.read).fetch("devices").values.flatten; device = devices.find { |candidate| candidate["isAvailable"] && candidate["name"].start_with?("iPhone") }; abort("No available iPhone simulator") unless device; print device["udid"]')"
+          echo "id=${simulator_id}" >> "$GITHUB_OUTPUT"
+      - name: Build iPhone app and run tests
+        run: xcodebuild test -scheme "TinySports iOS" -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" CODE_SIGNING_ALLOWED=NO
+
   swiftlint:
     runs-on: macos-15
     steps:

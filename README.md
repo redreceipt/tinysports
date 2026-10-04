@@ -1,6 +1,6 @@
 # TinySports
 
-TinySports is a standalone Apple Watch MVP for live sports scores.
+TinySports is a standalone Apple Watch app for live sports scores, with an iPhone app in development.
 
 ## Support
 
@@ -12,9 +12,11 @@ Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy)
 
 - `TinySportsWatchApp/` watchOS SwiftUI app
 - `TinySportsWatchAppTests/` watchOS unit tests
+- `TinySportsiOS/` iPhone scores app (foundation for CarPlay widgets and Live Activities)
+- `TinySportsiOSTests/` iPhone score-loading tests
 - `api/` Vercel scores proxy backed by ESPN scoreboard feeds
 - `Config/` build settings for local and release API base URLs
-- `project.yml` XcodeGen spec for the watch app project
+- `project.yml` XcodeGen spec for the Watch and iPhone targets
 
 ## Local development
 
@@ -31,6 +33,24 @@ xcodegen generate
 
 The app reads its backend URL from `ScoresAPIBaseURL` in the generated Info.plist.
 Debug builds default to `http://127.0.0.1:3000/api/`.
+
+### iPhone app (in development)
+
+Generate the project with `xcodegen generate`, select the **TinySports iOS** scheme, and run on an iPhone simulator (iOS 17+). Debug uses the same local API as the Watch app. The iPhone app shows today's scores by league, refreshes only while active using `RefreshPolicy`, and keeps the last response with an explicit warning if a refresh fails. The timestamp shows when the API last updated the data. It does not provide background live updates yet.
+
+```bash
+xcodebuild test -scheme "TinySports iOS" -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+```
+
+Replace the simulator name with an available iPhone. For read-only testing against the hosted API without a local server, add these build settings:
+
+```bash
+SCORES_API_SCHEME=https SCORES_API_HOST=tinysports-beta.vercel.app SCORES_API_PORT=
+```
+
+[#81](https://github.com/redreceipt/tinysports/issues/81) tracks the next steps: a followed-game widget and Live Activity, appearing in CarPlay on iOS 26+. There is no custom CarPlay scene, CarPlay home-screen app, or CarPlay category entitlement in this target. Widgets, Live Activities, game following, and their background update path are not implemented yet.
+
+The development target retains the prototype identifier `com.redreceipt.tinysports.ios`; this does not commit to a separate App Store listing. Packaging must be confirmed before provisioning or distribution. Existing Watch identifiers, signing, and TestFlight automation are unchanged; the pipeline does **not** upload the iPhone app yet.
 
 ### API
 
