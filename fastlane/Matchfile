@@ -6,5 +6,9 @@ git_full_name("github-actions[bot]")
 git_user_email("41898282+github-actions[bot]@users.noreply.github.com")
 storage_mode("git")
 type("appstore")
-app_identifier(["com.redreceipt.tinysports", "com.redreceipt.tinysports.watchkitapp"])
+app_identifier([
+  "com.redreceipt.tinysports",
+  "com.redreceipt.tinysports.watchkitapp",
+  "com.redreceipt.tinysports.watchkitapp.complications"
+])
 team_id("3GY3KC5KC7")

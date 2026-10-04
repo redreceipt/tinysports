@@ -97,6 +97,14 @@ targets:
         Release:
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: match AppStore com.redreceipt.tinysports.watchkitapp
+    entitlements:
+      path: TinySportsWatchApp/TinySportsWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.redreceipt.tinysports
+    dependencies:
+      - target: TinySports Complications
+        embed: true
     sources:
       - path: TinySportsWatchApp/Assets.xcassets
       - path: TinySportsWatchApp/TinySportsApp.swift
@@ -113,6 +121,61 @@ targets:
           else
             echo "warning: SwiftLint not installed, skipping..."
           fi
+  TinySports Complications:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    info:
+      path: TinySportsComplications/Info.plist
+      properties:
+        CFBundleDisplayName: TinySports Scores
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            127.0.0.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            localhost:
+              NSExceptionAllowsInsecureHTTPLoads: true
+        ScoresAPIHost: $(SCORES_API_HOST)
+        ScoresAPIPath: $(SCORES_API_PATH)
+        ScoresAPIPort: $(SCORES_API_PORT)
+        ScoresAPIScheme: $(SCORES_API_SCHEME)
+    entitlements:
+      path: TinySportsComplications/TinySportsComplications.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.redreceipt.tinysports
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: 3GY3KC5KC7
+        PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports.watchkitapp.complications
+        PRODUCT_NAME: TinySportsComplications
+        PRODUCT_MODULE_NAME: TinySportsComplications
+        GENERATE_INFOPLIST_FILE: false
+        SKIP_INSTALL: YES
+      configs:
+        Debug:
+          CODE_SIGN_IDENTITY: Apple Development
+          CODE_SIGN_STYLE: Automatic
+        Release:
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore com.redreceipt.tinysports.watchkitapp.complications
+    sources:
+      - path: TinySportsComplications/FavoriteScoreWidget.swift
+      - path: TinySportsWatchApp/Models
+      - path: TinySportsWatchApp/Services/APIClient.swift
+      - path: TinySportsWatchApp/Support/AppConfiguration.swift
+      - path: TinySportsWatchApp/Support/FavoriteScore.swift
+      - path: TinySportsWatchApp/Support/MockData.swift
+      - path: TinySportsWatchApp/Support/RefreshPolicy.swift
   TinySportsTests:
     type: bundle.unit-test
     platform: watchOS

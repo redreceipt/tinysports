@@ -11,6 +11,7 @@ Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy)
 ## Repo layout
 
 - `TinySportsWatchApp/` watchOS SwiftUI app
+- `TinySportsComplications/` WidgetKit favorite-score complication
 - `TinySportsWatchAppTests/` watchOS unit tests
 - `api/` Vercel scores proxy backed by ESPN scoreboard feeds
 - `Config/` build settings for local and release API base URLs
@@ -81,24 +82,59 @@ Replace the simulator name with any available Apple Watch simulator on your mach
 
 ## Refresh strategy (GH-17)
 
-One model drives foreground, complications, and alerts: `RefreshPolicy`
+One model drives foreground and complication scheduling: `RefreshPolicy`
 (`TinySportsWatchApp/Support/RefreshPolicy.swift`). `ScoresStore` delegates
 to it — no separate timers per surface.
 
 | Game state | Interval | Worst case / day | Background behavior |
 |---|---|---|---|
 | Live | 20s | 4,320 req | Foreground only; background wakes clamp to 15min |
-| Starting within 30min | 60s | 1,440 req | 15min clamp; game-start alert scheduled from state |
-| Today, no live/soon game | 5min | 288 req | No wake; timeline shows cached state |
-| Tomorrow | 15min | 96 req | No wake |
-| Past / 2+ days out / empty | 1h | 24 req | No wake |
+| Starting within 30min | 60s | 1,440 req | 15min clamp |
+| Today, no live/soon game (including empty) | 5min | 288 req | 15min clamp |
+| Tomorrow | 15min | 96 req | 15min clamp |
+| Past / 2+ days out | 1h | 24 req | 1h |
 
 Tradeoff: live 20s polling costs ~180x the quiet tier, so it only runs while
-the app is foreground and a game is actually live. Background
-(`WKApplication` refresh / WidgetKit timeline) reuses the same tiers via
-`RefreshPolicy.nextRefreshDate`, clamped to at most one wake per 15 minutes
-— complications stay warm around game starts without burning battery on
-final/empty days.
+the app is foreground and a game is actually live. WidgetKit reuses the same
+tiers via `RefreshPolicy.nextRefreshDate`, requesting reloads no sooner than
+15 minutes apart. There is no separate `WKApplication` background-refresh task.
+
+### Favorite-score complication (GH-14)
+
+Open TinySports once after upgrading to migrate existing favorites into the
+shared App Group. Choose favorites in the app, then edit a watch face with a
+rectangular complication slot (for example, Modular's large middle slot) and
+select **TinySports → Favorite Score**. Tapping it opens TinySports.
+
+The complication uses the first favorite by league order (NFL, NBA, MLB, CFB,
+CBB, UFC), then alphabetically by team/fighter ID. This MVP uses one favorite
+and one request per reload, not a rotating feed or per-slot configuration.
+For that favorite's games today (America/New_York), it prefers a live game,
+then the next scheduled game, then the latest final. Scheduled scores show
+dashes; UFC shows the winner instead of invented numeric scores.
+
+Each timeline contains one entry. With a favorite selected, it fetches today's
+scores using the same API client/configuration as the app and requests a reload
+through `RefreshPolicy` (currently 15 minutes for today's games, including
+final/empty days). WidgetKit controls the actual schedule and may delay reloads
+for battery or budget reasons: this is **not** the app's 20-second live polling.
+Every displayed game includes an **As of** time. Failed requests retain only a
+same-day cached result and label it **Offline**; older cached results are not
+shown. No game and no favorite have explicit empty states. With no favorites,
+there is no network request or scheduled reload. Favorite changes request a
+WidgetKit timeline reload, also subject to system scheduling.
+
+#### Signing prerequisite
+
+Before a signed device/archive build, an authorized maintainer must register
+`com.redreceipt.tinysports.watchkitapp.complications` and the App Group
+`group.com.redreceipt.tinysports`, enable that group for both the watch app and
+complication extension, and provide matching development/distribution profiles.
+The watch distribution profile must also be renewed for its new entitlement.
+`fastlane/Matchfile` includes the extension, but normal builds remain read-only;
+this change does not create Apple signing assets or deploy. Use the existing
+explicit signing-initialization process only after those capabilities are set.
+Simulator builds do not validate distribution provisioning.
 
 ## Symphony (GitHub Issues + pi)
 

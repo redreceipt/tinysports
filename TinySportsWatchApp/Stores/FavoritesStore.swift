@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 @MainActor
 final class FavoritesStore: ObservableObject {
@@ -14,7 +15,7 @@ final class FavoritesStore: ObservableObject {
 
     private let userDefaults: UserDefaults
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(userDefaults: UserDefaults = FavoriteScoreData.migratedDefaults()) {
         self.userDefaults = userDefaults
         nflFavorites = FavoritesStore.loadFavorites(forKey: "favorites.nfl", userDefaults: userDefaults)
         nbaFavorites = FavoritesStore.loadFavorites(forKey: "favorites.nba", userDefaults: userDefaults)
@@ -102,6 +103,7 @@ final class FavoritesStore: ObservableObject {
             ufcFavorites = favorites
             userDefaults.set(sortedFavorites, forKey: "favorites.ufc")
         }
+        WidgetCenter.shared.reloadTimelines(ofKind: FavoriteScoreData.widgetKind)
     }
 
     private static func loadFavorites(forKey key: String, userDefaults: UserDefaults) -> Set<String> {

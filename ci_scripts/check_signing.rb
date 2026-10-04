@@ -3,7 +3,7 @@ require "yaml"
 
 root = File.expand_path("..", __dir__)
 project = YAML.load_file("#{root}/project.yml")
-["TinySports", "TinySports Watch"].each do |target|
+["TinySports", "TinySports Watch", "TinySports Complications"].each do |target|
   settings = project.fetch("targets").fetch(target).fetch("settings")
   debug = settings.fetch("base").merge(settings.fetch("configs").fetch("Debug"))
   release = settings.fetch("base").merge(settings.fetch("configs").fetch("Release"))
