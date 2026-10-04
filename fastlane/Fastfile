@@ -8,7 +8,7 @@
 #   fastlane promote [app_version:X] [build_number:Y]
 #                               Submit the current TestFlight build for App
 #                               Review with automatic release after approval.
-#                               No rebuild, no re-upload, no metadata changes.
+#                               No rebuild or re-upload; fills missing en-US release notes.
 #
 # Auth is an App Store Connect API key (Admin): ASC_KEY_ID, ASC_ISSUER_ID
 # env vars plus the .p8 at /tmp/asc_api_key.p8 (written by CI, deleted after).
@@ -230,6 +230,14 @@ lane :promote do |options|
   # skip_metadata also skips deliver's automatic_release setting; set it explicitly.
   app.ensure_version!(selection[:version], platform: ASC_PLATFORM) unless edit
   edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+  default_notes = "Bug fixes and performance improvements."
+  edit.get_app_store_version_localizations.each do |locale|
+    next unless locale.locale == "en-US" && locale.whats_new.to_s.strip.empty?
+    locale.update(attributes: { whatsNew: default_notes })
+    saved = edit.get_app_store_version_localizations.find { |item| item.locale == locale.locale }
+    UI.user_error!("Release notes were not saved.") unless saved&.whats_new == default_notes
+    UI.message("What's New (#{locale.locale}): #{saved.whats_new}")
+  end
   edit.update(attributes: { releaseType: "AFTER_APPROVAL" })
 
   # Reuses the metadata/screenshots already in App Store Connect; the

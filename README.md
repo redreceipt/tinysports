@@ -157,7 +157,7 @@ This repo includes `ci_scripts/ci_post_clone.sh`, which sets `CURRENT_PROJECT_VE
 
 ### Promote to production
 
-A manually dispatched workflow (`.github/workflows/promote.yml`) submits the current TestFlight build for App Review via `fastlane ios promote`. Normal promotion never rebuilds, re-uploads, or edits metadata/screenshots — it selects the already-uploaded binary and requests automatic release after approval. Apple review still applies; this does not bypass review or publish instantly. Only `workflow_dispatch` can publish: pushes and pull requests never submit, production execution is restricted to `main`, and promotion runs queue without cancelling earlier runs.
+A manually dispatched workflow (`.github/workflows/promote.yml`) submits the current TestFlight build for App Review via `fastlane ios promote`. Normal promotion never rebuilds or re-uploads — it selects the already-uploaded binary and requests automatic release after approval. Existing metadata and screenshots are preserved; missing en-US release notes default to “Bug fixes and performance improvements.” Apple review still applies; this does not bypass review or publish instantly. Only `workflow_dispatch` can publish: pushes and pull requests never submit, production execution is restricted to `main`, and promotion runs queue without cancelling earlier runs.
 
 Required repo secrets (same App Store Connect API key as TestFlight auto-deploy, Admin role): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_B64` (base64 of the `.p8`). The key is decoded to `/tmp/asc_api_key.p8` during the run, never committed or logged, and deleted afterwards.
 
