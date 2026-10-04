@@ -100,6 +100,23 @@ test("normalizeScoreboard maps NFL events to compact response", async () => {
   assert.equal(result.games[1].status, "scheduled");
 });
 
+test("game alerts require an explicitly scheduled, confirmed start time", () => {
+  const event = eventWithState("pre");
+  event.status.type.name = "STATUS_SCHEDULED";
+  event.competitions[0].timeValid = true;
+  const confirmed = () => normalizeScoreboard({ events: [event] }, "nfl").games[0].startTimeConfirmed;
+  assert.equal(confirmed(), true);
+  for (const name of ["STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_DELAYED", "STATUS_FINAL", undefined]) {
+    event.status.type.name = name;
+    assert.equal(confirmed(), false);
+  }
+  event.status.type.name = "STATUS_SCHEDULED";
+  for (const timeValid of [false, undefined]) {
+    event.competitions[0].timeValid = timeValid;
+    assert.equal(confirmed(), false);
+  }
+});
+
 test("normalizeScoreboard maps NBA final games", async () => {
   const payload = await loadFixture("espn-nba.json");
   const result = normalizeScoreboard(payload, "nba");

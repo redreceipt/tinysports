@@ -100,6 +100,37 @@ the app is foreground and a game is actually live. Background
 — complications stay warm around game starts without burning battery on
 final/empty days.
 
+## Game start alerts (GH-15)
+
+In **Favorites**, turn on **Game start alerts** to request watchOS alert/sound
+permission. No permission prompt appears on launch or when selecting a team.
+Denial leaves alerts off and explains how to allow notifications in Settings;
+turning the toggle off removes pending game alerts. Foreground notifications
+also use the system banner/sound presentation.
+
+Alerts are local, five minutes before confirmed favorite-team games **today and
+tomorrow** (scoreboard dates use Eastern time). Opening/foregrounding the app,
+changing favorites, or enabling alerts fetches both dates for every favorite
+team league, not just the visible league. Both teams favorited still produces
+one alert. Reopening reconciles changed start times and removed/canceled games;
+unfavoriting cancels even offline. Failed fetches preserve previously scheduled
+alerts for remaining favorites and show a retry message. The nearest 64 unique
+alerts fit the system's pending-notification limit. Games less than five minutes
+away do not produce late/catch-up alerts.
+
+**Open daily, online, to refresh.** Already scheduled notifications can fire with
+the app closed, but no background fetch or push server is added. Schedule changes
+while closed (or offline) may be missed, and alerts beyond tomorrow require
+another open. Delivery remains subject to watchOS notification settings/Focus.
+There is no new polling timer; notification times come directly from game state.
+UFC is excluded because card times are not reliable individual fight start times.
+
+The API supplies optional `startTimeConfirmed` metadata: ESPN must report
+`STATUS_SCHEDULED` and `competition.timeValid === true`. Older API responses still
+render scores but do not schedule alerts; deploy the updated API through the
+normal release process before expecting alerts in the released watch app.
+Unknown/TBD, postponed, canceled, live, and final games do not create alerts.
+
 ## Symphony (GitHub Issues + pi)
 
 Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/symphony): open issues become isolated `pi` runs, one workspace per issue, PR on success.

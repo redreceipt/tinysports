@@ -71,6 +71,9 @@ struct GameSummary: Codable, Hashable, Identifiable {
     let displayClock: String
     let homeTeam: TeamScore
     let awayTeam: TeamScore
+    // Older API responses can still display scores, but must not schedule unverified alerts.
+    // swiftlint:disable:next implicit_optional_initialization
+    var startTimeConfirmed: Bool? = nil
 
     var statusText: String {
         switch status {

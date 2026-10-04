@@ -25,6 +25,10 @@ final class FavoritesStore: ObservableObject {
         favoriteNames = (userDefaults.dictionary(forKey: "favorites.names") as? [String: String]) ?? [:]
     }
 
+    var selections: [League: Set<String>] {
+        Dictionary(uniqueKeysWithValues: League.allCases.map { ($0, favorites(for: $0)) })
+    }
+
     func favorites(for league: League) -> Set<String> {
         switch league {
         case .nfl:
