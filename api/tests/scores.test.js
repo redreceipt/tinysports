@@ -142,7 +142,7 @@ test("handler rejects invalid leagues", async () => {
   await handler({ method: "GET", query: { league: "hockey" } }, response);
 
   assert.equal(response.statusCode, 400);
-  assert.match(response.body, /nfl, nba, mlb, cfb, or cbb/i);
+  assert.match(response.body, /nfl, nba, mlb, cfb, cbb, or ufc/i);
 });
 
 test("handler rejects invalid dates", async () => {
@@ -168,6 +168,52 @@ test("teams handler returns normalized team catalogs", async () => {
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["Cache-Control"], "s-maxage=86400, stale-while-revalidate=604800");
   assert.match(response.body, /Clemson Tigers/);
+});
+
+test("normalizeScoreboard flattens UFC fight cards to one game per fight", async () => {
+  const payload = await loadFixture("espn-ufc.json");
+  const result = normalizeScoreboard(payload, "ufc");
+
+  assert.equal(result.league, "ufc");
+  assert.equal(result.games.length, 2);
+  assert.equal(result.games[0].status, "final");
+  assert.equal(result.games[0].homeTeam.name, "Yazmin Jauregui");
+  assert.equal(result.games[0].awayTeam.name, "Vanessa Demopoulos");
+  assert.equal(result.games[0].homeTeam.winner, true);
+  assert.equal(result.games[0].awayTeam.winner, false);
+  assert.equal(result.games[0].homeTeam.id, "5063403");
+  assert.equal(result.games[0].awayTeam.id, "4683395");
+  assert.equal(result.games[1].status, "scheduled");
+});
+
+test("normalizeScoreboard preserves indeterminate UFC outcomes as null", () => {
+  const result = normalizeScoreboard({
+    events: [{
+      id: "draw-card",
+      date: "2026-09-26T21:00Z",
+      competitions: [{
+        id: "draw-fight",
+        status: { type: { state: "post", shortDetail: "Final" } },
+        competitors: [
+          { id: "1", athlete: { displayName: "Fighter A", shortName: "F. A" } },
+          { id: "2", athlete: { displayName: "Fighter B", shortName: "F. B" } }
+        ]
+      }]
+    }]
+  }, "ufc");
+
+  assert.equal(result.games[0].homeTeam.winner, null);
+  assert.equal(result.games[0].awayTeam.winner, null);
+});
+
+test("ufc scoreboard and teams endpoints accept the league", async () => {
+  const payload = await loadFixture("espn-ufc.json");
+  const scores = await runHandlerWithPayload(payload, { league: "ufc" });
+  assert.equal(scores.statusCode, 200);
+  assert.match(scores.body, /Yazmin Jauregui/);
+
+  const teams = await runTeamsHandlerWithPayload({ sports: [{ leagues: [{ teams: [] }] }] }, { league: "ufc" });
+  assert.equal(teams.statusCode, 200);
 });
 
 test("handler uses a short cache header for live scoreboards", async () => {

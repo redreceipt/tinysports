@@ -4,21 +4,20 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'TinySportsWatchApp/**'
-      - 'TinySportsContainer/**'
-      - 'TinySportsWatchAppTests/**'
-      - 'Config/**'
-      - 'TinySports.xcodeproj/**'
-      - 'project.yml'
-      - 'ci_scripts/**'
-      - 'ExportOptions-AppStoreConnect.plist'
-      - '.github/workflows/testflight.yml'
-      - 'fastlane/**'
+  workflow_dispatch:
+    inputs:
+      initialize_signing:
+        description: 'Initialize or renew match signing assets (writes to Apple and certs repo)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
   group: testflight
-  cancel-in-progress: true
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   upload:
@@ -35,6 +34,20 @@ jobs:
         run: echo "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
       - name: Install fastlane
         run: gem install fastlane --no-document
+      - name: Trust GitHub SSH host keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.ssh
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+      - name: Initialize or renew signing
+        if: github.event_name == 'workflow_dispatch' && inputs.initialize_signing
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_WRITE_KEY }}
+        run: fastlane ios initialize_signing
       - name: Resolve version
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -42,23 +55,13 @@ jobs:
         run: fastlane ios prepare_version
       - name: Mark upload start
         run: echo "UPLOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-      - name: Archive
-        run: >
-          xcodebuild -scheme TinySports -configuration Release
-          -destination 'generic/platform=iOS'
-          -allowProvisioningUpdates
-          -authenticationKeyPath /tmp/asc_api_key.p8
-          -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
-          -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
-          archive -archivePath /tmp/TinySports.xcarchive
-      - name: Upload to TestFlight
-        run: >
-          xcodebuild -exportArchive -archivePath /tmp/TinySports.xcarchive
-          -exportOptionsPlist ExportOptions-AppStoreConnect.plist
-          -allowProvisioningUpdates
-          -authenticationKeyPath /tmp/asc_api_key.p8
-          -authenticationKeyID ${{ secrets.ASC_KEY_ID }}
-          -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+      - name: Build and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
+        run: fastlane ios build_upload
       - name: Distribute to Internal Testers
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

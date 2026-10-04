@@ -13,9 +13,9 @@
 		60AF7F679EB90883E5F8A98C /* TeamCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B089592EB7C93CB0A3E6F9 /* TeamCatalog.swift */; };
 		684BB9A9CD96F6DD5C2A14BF /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */; };
 		813146F61AFFD20156131003 /* BrandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A618A0C3F0706DA278A4183 /* BrandPalette.swift */; };
-		8B4A1E2F3C5D4B6A9D7E8F12 /* RefreshPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3F9C1D2B4E4A5F8C6D7E01 /* RefreshPolicy.swift */; };
 		97600941AE03160779035261 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2E643C2CFB3C771594DEEF83 /* Assets.xcassets */; };
 		A6B7F5216541FB0DB717E7E4 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A4A2152B234465A6BDFAB7 /* RootTabView.swift */; };
+		ADEB89535CA2428228803FCA /* RefreshPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B500C906FBD9E7C7158621CB /* RefreshPolicy.swift */; };
 		B628E8BFBC6431C1D99E1404 /* TinySportsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 855849FEF61FC7CA2BA94286 /* TinySportsApp.swift */; };
 		BB4447CBFBA5BCB94D36628D /* ScoreModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2127F02FB8C170FC6C5CA15 /* ScoreModels.swift */; };
 		BFA561891AB882CA5953D0DE /* TinySports Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 30F494A5031780B016198144 /* TinySports Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -68,11 +68,11 @@
 		53953728B71706FB499ED028 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		53D898F44EC887DA6F595EA4 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		67FCF01931928A38C057CB5C /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
-		7A3F9C1D2B4E4A5F8C6D7E01 /* RefreshPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshPolicy.swift; sourceTree = "<group>"; };
 		7875C6F40D489FB5DEE173A7 /* TinySportsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TinySportsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		855849FEF61FC7CA2BA94286 /* TinySportsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinySportsApp.swift; sourceTree = "<group>"; };
 		90BBF26A4BB102B549726F75 /* ScoreStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreStoreTests.swift; sourceTree = "<group>"; };
 		B3B1ED54FC9E65C13C3D54A1 /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
+		B500C906FBD9E7C7158621CB /* RefreshPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshPolicy.swift; sourceTree = "<group>"; };
 		C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfiguration.swift; sourceTree = "<group>"; };
 		C60FCA8B01EAE19531F0455B /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		D2127F02FB8C170FC6C5CA15 /* ScoreModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreModels.swift; sourceTree = "<group>"; };
@@ -129,7 +129,7 @@
 				C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */,
 				1A618A0C3F0706DA278A4183 /* BrandPalette.swift */,
 				030D8F2E17BA1F0E87F93D07 /* MockData.swift */,
-				7A3F9C1D2B4E4A5F8C6D7E01 /* RefreshPolicy.swift */,
+				B500C906FBD9E7C7158621CB /* RefreshPolicy.swift */,
 			);
 			name = Support;
 			path = TinySportsWatchApp/Support;
@@ -255,11 +255,9 @@
 				TargetAttributes = {
 					B396F8D895278D60AFBEFEF9 = {
 						DevelopmentTeam = 3GY3KC5KC7;
-						ProvisioningStyle = Automatic;
 					};
 					EE82C943F0FEE1D9890865DB = {
 						DevelopmentTeam = 3GY3KC5KC7;
-						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -334,9 +332,9 @@
 				C45967DC164C397D62F02ED4 /* FavoritesStore.swift in Sources */,
 				E6A42802322F98309F408755 /* FavoritesView.swift in Sources */,
 				125DEF90C4D693075028D383 /* MockData.swift in Sources */,
+				ADEB89535CA2428228803FCA /* RefreshPolicy.swift in Sources */,
 				A6B7F5216541FB0DB717E7E4 /* RootTabView.swift in Sources */,
 				BB4447CBFBA5BCB94D36628D /* ScoreModels.swift in Sources */,
-				8B4A1E2F3C5D4B6A9D7E8F12 /* RefreshPolicy.swift in Sources */,
 				4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */,
 				F8D9E2DEA131600E643D7E1E /* ScoresStore.swift in Sources */,
 				60AF7F679EB90883E5F8A98C /* TeamCatalog.swift in Sources */,
@@ -458,13 +456,15 @@
 			baseConfigurationReference = 53D898F44EC887DA6F595EA4 /* Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = WatchAppIcon;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsWatchApp/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports.watchkitapp;
 				PRODUCT_MODULE_NAME = TinySports;
 				PRODUCT_NAME = "TinySports Watch";
+				PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.redreceipt.tinysports.watchkitapp";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -475,7 +475,8 @@
 		2400B2F86FBA54E168A4743B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsContainer/Info.plist;
@@ -486,6 +487,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports;
 				PRODUCT_NAME = TinySports;
+				PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.redreceipt.tinysports";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";

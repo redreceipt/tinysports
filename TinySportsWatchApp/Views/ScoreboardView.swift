@@ -65,7 +65,12 @@ struct ScoreboardView: View {
     @ViewBuilder
     private func rows(games: [GameSummary], favorites: Set<String>) -> some View {
         ForEach(games) { game in
-            GameRowView(game: game, highlighted: isFavorite(game, favorites: favorites))
+            GameRowView(
+                game: game,
+                league: scoresStore.selectedLeague,
+                favoritesStore: favoritesStore,
+                highlighted: isFavorite(game, favorites: favorites)
+            )
         }
     }
 
@@ -76,12 +81,16 @@ struct ScoreboardView: View {
 
 private struct GameRowView: View {
     let game: GameSummary
+    let league: League
+    @ObservedObject var favoritesStore: FavoritesStore
     let highlighted: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(game.statusText)
+                // Scheduled UFC bouts share the card start time, which is not a
+                // per-fight kickoff, so label them instead of repeating one time.
+                Text(league == .ufc && game.status == .scheduled ? GameStatus.scheduled.label : game.statusText)
                     .font(.caption2.monospaced())
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
@@ -97,9 +106,14 @@ private struct GameRowView: View {
             }
 
             VStack(spacing: 5) {
-                let showScore = game.status != .scheduled
-                teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score, showScore: showScore)
-                teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score, showScore: showScore)
+                if league == .ufc {
+                    fighterLine(game.awayTeam)
+                    fighterLine(game.homeTeam)
+                } else {
+                    let showScore = game.status != .scheduled
+                    teamLine(game.awayTeam, isLeader: game.awayTeam.score > game.homeTeam.score, showScore: showScore)
+                    teamLine(game.homeTeam, isLeader: game.homeTeam.score > game.awayTeam.score, showScore: showScore)
+                }
             }
         }
         .padding(.vertical, 2)
@@ -113,6 +127,33 @@ private struct GameRowView: View {
             return BrandPalette.accent
         case .final:
             return .secondary
+        }
+    }
+
+    private func fighterLine(_ fighter: TeamScore) -> some View {
+        let isFavorite = favoritesStore.isFavorite(teamID: fighter.id, in: league)
+        // Winner/loser styling mirrors the team-row leader convention; unknown stays neutral.
+        let won = game.status == .final && fighter.winner == true
+        let lost = game.status == .final && fighter.winner == false
+
+        return HStack(spacing: 8) {
+            Text(fighter.name)
+                .font(.headline)
+                .fontWeight(won ? .semibold : nil)
+                .foregroundStyle(lost ? .secondary : .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            Spacer()
+
+            Button {
+                favoritesStore.toggle(teamID: fighter.id, name: fighter.name, in: league)
+            } label: {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.caption)
+                    .foregroundStyle(isFavorite ? BrandPalette.favorite : .secondary)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -137,6 +178,7 @@ private struct GameRowView: View {
 }
 
 private struct ScoreboardMenuView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var scoresStore: ScoresStore
 
     var body: some View {
@@ -148,6 +190,7 @@ private struct ScoreboardMenuView: View {
                         isSelected: scoresStore.selectedLeague == league
                     ) {
                         scoresStore.selectedLeague = league
+                        dismiss()
                     }
                 }
             }

@@ -27,6 +27,8 @@ enum TeamCatalog {
             return cfbTeams
         case .cbb:
             return cbbTeams
+        case .ufc:
+            return ufcTeams
         }
     }
 
@@ -71,4 +73,9 @@ enum TeamCatalog {
         .init(id: "CLEM", name: "Clemson"),
         .init(id: "DUKE", name: "Duke")
     ]
+
+    // The ESPN teams feed returns no UFC entries (fighters vary per card),
+    // so there is no seed list. Favorites still highlight when a fighter's
+    // catalog id matches a fight competitor.
+    private static let ufcTeams: [TeamOption] = []
 }
