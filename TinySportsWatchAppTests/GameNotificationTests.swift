@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class GameNotificationTests: XCTestCase {
-    private let now = Calendar.scoreboard.startOfDay(for: Date()).addingTimeInterval(2 * 86_400)
+    private let now = Calendar.scoreboard.startOfDay(for: Date().addingTimeInterval(2 * 86_400))
 
     func testOnlyConfirmedUpcomingFavoriteTeamGamesProduceOneAlert() throws {
         let game = makeGame()
