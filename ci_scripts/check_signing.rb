@@ -23,5 +23,5 @@ raise "Build must use the read-only deploy key" unless
   build.fetch("env").fetch("MATCH_GIT_PRIVATE_KEY") == '${{ secrets.MATCH_GIT_PRIVATE_KEY }}'
 initialize = steps.find { |step| step["name"] == "Initialize or renew signing" }
 raise "Writable match must be explicitly dispatched" unless
-  initialize.fetch("if") == "github.event_name == 'workflow_dispatch' && inputs.initialize_signing"
+  initialize.fetch("if") == "github.event_name == 'workflow_dispatch' && inputs.initialize_signing && !inputs.promotion_check"
 puts "Signing configuration OK"

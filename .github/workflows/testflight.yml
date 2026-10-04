@@ -6,6 +6,10 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      promotion_check:
+        description: 'Read-only promotion preflight; skips building and uploading'
+        type: boolean
+        default: false
       initialize_signing:
         description: 'Initialize or renew match signing assets (writes to Apple and certs repo)'
         type: boolean
@@ -41,21 +45,30 @@ jobs:
           mkdir -p ~/.ssh
           gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
       - name: Initialize or renew signing
-        if: github.event_name == 'workflow_dispatch' && inputs.initialize_signing
+        if: github.event_name == 'workflow_dispatch' && inputs.initialize_signing && !inputs.promotion_check
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_WRITE_KEY }}
         run: fastlane ios initialize_signing
+      - name: Check production promotion
+        if: inputs.promotion_check
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: fastlane ios promote dry_run:true
       - name: Resolve version
+        if: ${{ !inputs.promotion_check }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: fastlane ios prepare_version
       - name: Mark upload start
+        if: ${{ !inputs.promotion_check }}
         run: echo "UPLOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Build and upload
+        if: ${{ !inputs.promotion_check }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -63,6 +76,7 @@ jobs:
           MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
         run: fastlane ios build_upload
       - name: Distribute to Internal Testers
+        if: ${{ !inputs.promotion_check }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

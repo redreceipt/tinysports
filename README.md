@@ -148,3 +148,28 @@ xcodebuild -scheme TinySports -configuration Release -destination 'generic/platf
 For Xcode Cloud, use the shared `TinySports` scheme and set the archive destination to `Any iOS Device`. Even though the shipped product is a standalone watchOS app, the scheme's archive product is the iOS container target (`application.watchapp2-container`), so `generic/platform=watchOS` will fail destination matching.
 
 This repo includes `ci_scripts/ci_post_clone.sh`, which sets `CURRENT_PROJECT_VERSION` to Xcode Cloud's `CI_BUILD_NUMBER` before the build starts. In the workflow, set `Next Build Number` to a value higher than the last uploaded TestFlight build for this app.
+
+### Promote to production
+
+A manually dispatched workflow (`.github/workflows/promote.yml`) submits the current TestFlight build for App Review via `fastlane ios promote`. It never rebuilds, re-uploads, or edits metadata/screenshots — it selects the already-uploaded binary and requests automatic release after approval. Apple review still applies; this does not bypass review or publish instantly. Only `workflow_dispatch` can publish: pushes and pull requests never submit, production execution is restricted to `main`, and promotion runs queue without cancelling earlier runs.
+
+Required repo secrets (same App Store Connect API key as TestFlight auto-deploy, Admin role): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_B64` (base64 of the `.p8`). The key is decoded to `/tmp/asc_api_key.p8` during the run, never committed or logged, and deleted afterwards.
+
+App Store Connect prerequisites: the app record for the `com.redreceipt.tinysports` container exists on the iOS platform; the intended version has complete metadata, screenshots, export compliance, and review notes (see `APP_STORE_SUBMISSION.md`); the TestFlight build is processed (`VALID`) and not expired; no other version is in review or pending release.
+
+Manual dispatch: Actions → `Promote to production` → `Run workflow` (from `main`). Leave both inputs blank to promote the current build — the latest processed, non-expired TestFlight build for the open editable train, else the newest eligible train. Optionally pin `app_version` (e.g. `0.3.1`) and/or `build_number` (e.g. `9`) to submit a specific existing build; the lane validates it belongs to the app/version and is eligible before changing anything. The selected version/build and submission result are reported in the workflow summary.
+
+For an authenticated **read-only preflight before merging**, manually dispatch the existing `TestFlight` workflow on the PR branch with `promotion_check=true`. It runs `fastlane ios promote dry_run:true` instead of signing, building, uploading, or distributing. The same local lane accepts pinned version/build inputs with `dry_run:true`.
+
+Equivalent local command (needs the same three credentials as env vars plus the `.p8` at `/tmp/asc_api_key.p8`):
+
+```bash
+bundle install
+bundle exec fastlane ios promote [app_version:0.3.1] [build_number:9]
+```
+
+Runnable selection check (no credentials needed):
+
+```bash
+ruby fastlane/promote_selector_test.rb
+```
