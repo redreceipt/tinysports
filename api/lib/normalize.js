@@ -92,6 +92,9 @@ function normalizeGame(event) {
     id: event?.id || crypto.randomUUID(),
     status,
     startTime: event?.date,
+    // Unknown, postponed, canceled, and TBD times must not become kickoff alerts.
+    startTimeConfirmed: event?.status?.type?.name === "STATUS_SCHEDULED"
+      && event?.competitions?.[0]?.timeValid === true,
     displayClock: normalizeDisplayClock(event, status),
     homeTeam: normalizeTeam(home),
     awayTeam: normalizeTeam(away)

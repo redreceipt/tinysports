@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FavoritesView: View {
     @ObservedObject var favoritesStore: FavoritesStore
+    @ObservedObject var gameNotifications: GameNotificationStore
     let teamsService: any TeamsFetching
 
     @State private var searchText = ""
@@ -9,14 +10,30 @@ struct FavoritesView: View {
 
     init(
         favoritesStore: FavoritesStore,
+        gameNotifications: GameNotificationStore,
         teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
     ) {
         self.favoritesStore = favoritesStore
+        self.gameNotifications = gameNotifications
         self.teamsService = teamsService
     }
 
     var body: some View {
         List {
+            Section {
+                Toggle("Game start alerts", isOn: Binding(
+                    get: { gameNotifications.isEnabled },
+                    set: { enabled in Task { await gameNotifications.setEnabled(enabled) } }
+                ))
+                .disabled(gameNotifications.isRequestingPermission)
+                Text(gameNotifications.message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } footer: {
+                Text("5 min before favorite games today/tomorrow. Open daily; "
+                     + "changes while closed may be missed. No UFC alerts.")
+            }
+
             searchField
 
             if hasVisibleTeams {
