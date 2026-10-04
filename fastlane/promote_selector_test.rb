@@ -59,6 +59,12 @@ check_raises("empty list fails", "No TestFlight builds found") do
   select_promote_build([])
 end
 
+check("dotted build numbers sort numerically",
+  select_promote_build([
+    { version: "0.3.1", build_number: "9.2", processing_state: "VALID", expired: false },
+    { version: "0.3.1", build_number: "9.10", processing_state: "VALID", expired: false }
+  ]), { version: "0.3.1", build_number: "9.10" })
+
 if $failures.zero?
   puts "pass: all promote_selector checks passed"
 else

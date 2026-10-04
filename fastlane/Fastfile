@@ -152,6 +152,10 @@ lane :distribute_internal do
 end
 
 lane :promote do |options|
+  dry_run = options[:dry_run].to_s == "true"
+  if ENV["GITHUB_ACTIONS"] == "true" && ENV["GITHUB_REF"] != "refs/heads/main" && !dry_run
+    UI.user_error!("Production promotion must run from main.")
+  end
   pinned_version = options[:app_version] || ENV["PROMOTE_APP_VERSION"]
   pinned_build = options[:build_number] || ENV["PROMOTE_BUILD_NUMBER"]
   pinned_version = nil if pinned_version.to_s.strip.empty?
@@ -169,13 +173,13 @@ lane :promote do |options|
 
   # The intended release version is the open editable train, unless pinned.
   requested = pinned_version
-  if requested.nil?
+  if requested.nil? && pinned_build.nil?
     edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
     requested = edit.version_string unless edit.nil?
   end
 
   raw = Spaceship::ConnectAPI::Build.all(
-    app_id: app.id, version: requested, platform: ASC_PLATFORM, sort: "-uploadedDate", limit: 100
+    app_id: app.id, version: requested, build_number: pinned_build, platform: ASC_PLATFORM, sort: "-uploadedDate", limit: 100
   )
   builds = raw.map do |b|
     { version: b.app_version, build_number: b.version, processing_state: b.processing_state, expired: b.expired }
@@ -185,6 +189,9 @@ lane :promote do |options|
 
   # Fail before submission when the store version cannot accept this build.
   edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+  if edit && !EDITABLE_STATES.include?(edit.app_version_state)
+    UI.user_error!("Version #{edit.version_string} is #{edit.app_version_state}; wait for its review/release before promoting.")
+  end
   if edit && edit.version_string != selection[:version]
     UI.user_error!("Conflicting editable version #{edit.version_string}: the selected build is #{selection[:version]}. Submit or remove version #{edit.version_string} first, or pin app_version/build_number explicitly.")
   end
@@ -192,6 +199,18 @@ lane :promote do |options|
   if picked && picked.build_beta_detail && picked.missing_export_compliance?
     UI.user_error!("Build #{selection[:version]} (#{selection[:build_number]}) is missing export compliance information. Set it in TestFlight, then retry.")
   end
+
+  if dry_run
+    result = "Preflight: #{BUNDLE_ID} / #{selection[:version]} (#{selection[:build_number]}) is processed, unexpired, and eligible. No changes made."
+    UI.success(result)
+    File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts(result) } if ENV["GITHUB_STEP_SUMMARY"]
+    next
+  end
+
+  # skip_metadata also skips deliver\'s automatic_release setting; set it explicitly.
+  app.ensure_version!(selection[:version], platform: ASC_PLATFORM) unless edit
+  edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+  edit.update(attributes: { releaseType: "AFTER_APPROVAL" })
 
   # Reuses the metadata/screenshots already in App Store Connect; the
   # binary is the already-uploaded build. Apple review still applies.
@@ -206,8 +225,14 @@ lane :promote do |options|
     skip_screenshots: true,
     force: true,
     submit_for_review: true,
-    automatic_release: true
+    automatic_release: true,
+    precheck_include_in_app_purchases: false
   )
+  submitted = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: edit.id, includes: "build")
+  unless %w[WAITING_FOR_REVIEW IN_REVIEW].include?(submitted.app_version_state) &&
+         submitted.build&.id == picked.id && submitted.release_type == "AFTER_APPROVAL"
+    UI.user_error!("Submission not confirmed: state=#{submitted.app_version_state}, release=#{submitted.release_type}. Inspect App Store Connect before retrying.")
+  end
   result = "Submitted build #{selection[:version]} (#{selection[:build_number]}) for App Review with automatic release after approval."
   UI.message(result)
   summary = ENV["GITHUB_STEP_SUMMARY"]

@@ -12,10 +12,14 @@ on:
         required: false
         default: ''
 
+permissions:
+  contents: read
+
 # Serialized so two promotions never race; an in-flight submission is never cancelled.
 concurrency:
   group: promote
   cancel-in-progress: false
+  queue: max
 
 jobs:
   promote:
@@ -31,7 +35,9 @@ jobs:
       - name: Write App Store Connect API key
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
-        run: echo "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
+        run: |
+          umask 077
+          printf %s "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
       - name: Submit TestFlight build for App Review
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

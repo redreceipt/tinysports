@@ -40,6 +40,6 @@ def select_promote_build(builds, pinned_version: nil, pinned_build: nil)
 
   # "Current" = newest train, then highest build number within it.
   target_version = eligible.map { |b| b[:version].to_s }.max_by { |v| Gem::Version.new(v) }
-  best = eligible.select { |b| b[:version].to_s == target_version }.max_by { |b| b[:build_number].to_s.to_i }
+  best = eligible.select { |b| b[:version].to_s == target_version }.max_by { |b| Gem::Version.new(b[:build_number].to_s) }
   { version: target_version, build_number: best[:build_number].to_s }
 end
