@@ -18,6 +18,16 @@ struct FollowedGame: Codable, Equatable, Identifiable {
     var staleDate: Date {
         RefreshPolicy.nextRefreshDate(from: updatedAt, games: [game], dayOffset: dayOffset(from: updatedAt))
     }
+
+    func refreshed(using service: any ScoresFetching, now: Date = Date()) async throws -> FollowedGame {
+        let response = try await service.fetchScores(for: league, dayOffset: dayOffset(from: now))
+        try Task.checkCancellation()
+        guard response.league == league,
+              let game = response.games.first(where: { $0.id == self.game.id }) else {
+            throw ScoresServiceError.invalidResponse
+        }
+        return FollowedGame(league: league, game: game, scoreboardDay: scoreboardDay, updatedAt: response.updatedAt)
+    }
 }
 
 /// The app owns selection; the widget owns its last fetched snapshot. Keeping
@@ -51,17 +61,9 @@ struct FollowedGameStorage {
     @MainActor
     func refresh(using service: any ScoresFetching, now: Date = Date()) async throws -> FollowedGame? {
         guard let selected = selection else { return nil }
-        let response = try await service.fetchScores(for: selected.league, dayOffset: selected.dayOffset(from: now))
-        try Task.checkCancellation()
+        let updated = try await selected.refreshed(using: service, now: now)
         // Selection may change while the widget is fetching.
         guard selection == selected else { return cachedGame }
-        guard response.league == selected.league,
-              let game = response.games.first(where: { $0.id == selected.game.id }) else {
-            throw ScoresServiceError.invalidResponse
-        }
-        let updated = FollowedGame(
-            league: selected.league, game: game, scoreboardDay: selected.scoreboardDay, updatedAt: response.updatedAt
-        )
         if let cached = cachedGame, cached.updatedAt > updated.updatedAt { return cached }
         defaults.set(try JSONEncoder().encode(updated), forKey: "widgetSnapshot")
         return updated

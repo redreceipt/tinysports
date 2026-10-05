@@ -44,6 +44,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>ScoresAPIHost</key>
 	<string>$(SCORES_API_HOST)</string>
 	<key>ScoresAPIPath</key>

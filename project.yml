@@ -65,6 +65,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
+        NSSupportsLiveActivities: true
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSExceptionDomains:

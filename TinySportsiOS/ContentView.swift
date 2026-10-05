@@ -6,6 +6,8 @@ struct ContentView: View {
     @AppStorage("scores.selectedLeague") private var league: League = .nfl
     @State private var followedGame = FollowedGameStorage.shared.selection
     @State private var followError: String?
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var liveActivity = GameLiveActivityStore()
 
     var body: some View {
         NavigationStack {
@@ -27,6 +29,19 @@ struct ContentView: View {
                     }
                     .padding(.horizontal)
                 }
+                if #available(iOS 18.0, *), followedGame != nil {
+                    Button(liveActivity.isRequested ? "Stop Live Activity" : "Start Live Activity") {
+                        liveActivity.isRequested.toggle()
+                    }
+                    .accessibilityIdentifier("toggleLiveActivity")
+                    Text("Updates only while TinySports is open. Background delivery is not connected.")
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                }
+                if let message = liveActivity.message {
+                    Text(message).font(.caption)
+                }
                 if let followError {
                     Text(followError).font(.caption).foregroundStyle(.red)
                 }
@@ -34,6 +49,9 @@ struct ContentView: View {
                     .id(league)
             }
             .navigationTitle("TinySports")
+            .task(id: "\(scenePhase)-\(followedGame?.id ?? "")-\(liveActivity.isRequested)") {
+                await liveActivity.run(selected: followedGame, active: scenePhase == .active, service: service)
+            }
         }
     }
 

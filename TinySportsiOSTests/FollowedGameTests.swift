@@ -20,6 +20,50 @@ final class FollowedGameTests: XCTestCase {
         }
     }
 
+    func testActivityContentFreshnessAndEncoding() throws {
+        let now = Date()
+        let teams = MockData.scoreboard(for: .nfl, dayOffset: 0).games[0]
+        for status in [GameStatus.scheduled, .live, .final] {
+            let game = GameSummary(
+                id: teams.id, status: status, startTime: now.addingTimeInterval(60),
+                displayClock: "", homeTeam: teams.homeTeam, awayTeam: teams.awayTeam
+            )
+            let followed = FollowedGame(league: .nfl, game: game, scoreboardDay: now, updatedAt: now)
+            let content = GameActivityAttributes.content(for: followed)
+            XCTAssertEqual(content.state.game, game)
+            XCTAssertFalse(content.state.unavailable)
+            if status == .final {
+                XCTAssertNil(content.staleDate)
+            } else {
+                XCTAssertEqual(content.staleDate?.timeIntervalSince(now), status == .live ? 20 : 60)
+            }
+            let data = try JSONEncoder().encode(content.state)
+            XCTAssertLessThan(data.count, 4096)
+            let decoded = try JSONDecoder().decode(GameActivityAttributes.ContentState.self, from: data)
+            XCTAssertEqual(decoded, content.state)
+        }
+    }
+
+    func testActivityDoesNotPollWithoutSelectionOrWhileInactive() async {
+        let service = Service()
+        let store = GameLiveActivityStore()
+        store.isRequested = true
+        await store.run(selected: nil, active: true, service: service)
+        XCTAssertFalse(store.isRequested)
+        let followed = FollowedGame(
+            league: .nfl, game: service.response.games[0], scoreboardDay: Date(), updatedAt: Date()
+        )
+        store.isRequested = true
+        await store.run(selected: followed, active: false, service: service)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            await store.run(selected: nil, active: true, service: service)
+        }
+        await cancelled.value
+        XCTAssertTrue(store.isRequested, "A cancelled lifecycle task must not change newer user intent")
+        XCTAssertNil(service.dayOffset)
+    }
+
     func testSelectionRefreshCacheAndUnfollow() async throws {
         let suite = "FollowedGameTests.\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!

@@ -14,7 +14,7 @@ Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy)
 - `TinySportsWatchAppTests/` watchOS unit tests
 - `TinySportsiOS/` iPhone scores app (foundation for CarPlay widgets and Live Activities)
 - `TinySportsiOSTests/` iPhone score-loading and followed-game tests
-- `TinySportsWidgets/` small followed-game WidgetKit extension
+- `TinySportsWidgets/` followed-game widget and Live Activity
 - `api/` Vercel scores proxy backed by ESPN scoreboard feeds
 - `Config/` build settings for local and release API base URLs
 - `project.yml` XcodeGen spec for the Watch and iPhone targets
@@ -55,7 +55,20 @@ The widget fetches the selected game's original scoreboard day, including after 
 
 Apple supports these `.systemSmall` widgets in CarPlay on iOS 26+. Drivers select widgets in Settings → General → CarPlay → their vehicle. There is no custom CarPlay scene, CarPlay home-screen app, or CarPlay category entitlement. CarPlay/device-locked runtime validation is still required; Home Screen widget proof alone does not verify the car surface.
 
-[#81](https://github.com/redreceipt/tinysports/issues/81) tracks the next step: an ActivityKit Live Activity and a real background/push update path. Neither is implemented yet.
+On iOS 18+, follow a game and choose **Start Live Activity**. ActivityKit displays scores on the Lock Screen and Dynamic Island; the extension also declares the small supplemental family for CarPlay on iOS 26+. Stop it separately or unfollow the game to remove it. Changing the followed game replaces an active activity. Finished games end the activity and retain the final score for up to 15 minutes. A dismissed or expired activity does not restart without another explicit start.
+
+**This is a foreground-only development checkpoint, not background score delivery.** The app refreshes the followed game's original scoreboard day independently of the visible league. It cancels polling when inactive, keeps the last score on failure, and supplies ActivityKit a stale date based on `RefreshPolicy`. iOS controls when the stale warning renders; the simulator deferred it to roughly two minutes. The activity always shows the last update time. An already-final game or disabled Live Activities produces a message instead of starting. iOS 17 retains scores and the small widget, without the Live Activity control.
+
+#### Background delivery gate (#81)
+
+The proposed next slice uses [APNs broadcast channels](https://developer.apple.com/documentation/usernotifications/setting-up-broadcast-push-notifications), available on iOS 18+: one channel per game avoids a per-device activity-token registry. It is **not wired or provisioned** in this branch (`pushType: nil`). Before implementing/deploying that path:
+
+- Confirm the app/listing identity, then authorize Push Notifications/broadcast capability, signing profiles, and a server-only APNs key. No key belongs in the app or repository.
+- Approve a durable game-to-channel store and recurring worker. The worker must reuse scoreboard dates, broadcast monotonic updates with stale dates, retry transient errors, send final `end` events, and clean up channels. Channel creation must validate real supported games and bound resource use; scheduler calls must be authenticated.
+- Select hosting/cost: TinySports currently belongs to a Vercel Hobby team. [Hobby cron runs only daily](https://vercel.com/docs/cron-jobs/usage-and-pricing), which cannot deliver live scores. A frequent scheduler requires an approved plan or another service; no hosting changes were made.
+- Prove actual APNs delivery with the app backgrounded/phone locked, including score changes, outage/staleness, and completion; then verify the CarPlay surface. SpringBoard's Notification Center rendering is not that proof.
+
+[#81](https://github.com/redreceipt/tinysports/issues/81) remains open for this background path, physical-device/CarPlay proof, and distribution.
 
 The development target retains the prototype identifier `com.redreceipt.tinysports.ios`; this does not commit to a separate App Store listing. Packaging must be confirmed before provisioning or distribution. The app and widget identifiers must both be assigned to the App Group in the Apple Developer account, with matching profiles, before device builds can share data. Adding the entitlement in code does not register or approve it. Obtain owner authorization before changing Apple account assets. Existing Watch identifiers, signing, and TestFlight automation are unchanged; the pipeline does **not** upload the iPhone app yet.
 

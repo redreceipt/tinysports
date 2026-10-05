@@ -49,7 +49,6 @@ struct FollowedGameProvider: TimelineProvider {
     }
 }
 
-@main
 struct FollowedGameWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: FollowedGameStorage.widgetKind, provider: FollowedGameProvider()) { entry in

@@ -13,7 +13,9 @@
 		125DEF90C4D693075028D383 /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030D8F2E17BA1F0E87F93D07 /* MockData.swift */; };
 		14655E980B8DD8E1D2D6BB38 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E8F985636173FF6C64BA2911 /* PrivacyInfo.xcprivacy */; };
 		17F35BE3E227F3FD90377F2B /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */; };
+		29CA2C01E9FD7DAE33DFBDA6 /* GameLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35646312471BAE6790A72629 /* GameLiveActivity.swift */; };
 		2A99A7BFDDB571C7ED5E5EDF /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858252978884012110E966AC /* ContentView.swift */; };
+		35E05F400F2238169EB58995 /* GameLiveActivityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D451DBF56A4700A30B4FA /* GameLiveActivityStore.swift */; };
 		4BD1405B051B84C328245D00 /* FollowedGameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752E65AA44DF0879EBBB19D4 /* FollowedGameTests.swift */; };
 		4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3426990445292B337784E065 /* ScoreboardView.swift */; };
 		54867D4B9F834355D39853F3 /* ScoreStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90BBF26A4BB102B549726F75 /* ScoreStoreTests.swift */; };
@@ -24,6 +26,7 @@
 		68E35D091F37C243520FE641 /* RefreshPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B500C906FBD9E7C7158621CB /* RefreshPolicy.swift */; };
 		6C32A7529AF8E14F29101F72 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FCF01931928A38C057CB5C /* APIClient.swift */; };
 		6C43D40B60545965E1EC5D54 /* ScoreModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2127F02FB8C170FC6C5CA15 /* ScoreModels.swift */; };
+		6E225BB0A15BD882CC0E745F /* GameActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315EBAC64E2C90B7FB807B5B /* GameActivityAttributes.swift */; };
 		813146F61AFFD20156131003 /* BrandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A618A0C3F0706DA278A4183 /* BrandPalette.swift */; };
 		83D92CA150E9011289B9FC97 /* RefreshPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B500C906FBD9E7C7158621CB /* RefreshPolicy.swift */; };
 		853BE77F4DBB77D5F76A935E /* FollowedGame.swift in Sources */ = {isa = PBXBuildFile; fileRef = E891A5716559F29B1AC4F600 /* FollowedGame.swift */; };
@@ -40,6 +43,7 @@
 		C3A5BB660B243F819B357344 /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */; };
 		C45967DC164C397D62F02ED4 /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3B1ED54FC9E65C13C3D54A1 /* FavoritesStore.swift */; };
 		CFAEF581E3A9C56B54B66C30 /* TinySportsIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51A1AE439542DD19D0F7361 /* TinySportsIOSApp.swift */; };
+		D1D876C2D201CDEDE7BF41A2 /* GameActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315EBAC64E2C90B7FB807B5B /* GameActivityAttributes.swift */; };
 		D944D427C2E419473201E53D /* ScoreModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2127F02FB8C170FC6C5CA15 /* ScoreModels.swift */; };
 		DA36763B51EEED1379731A19 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FCF01931928A38C057CB5C /* APIClient.swift */; };
 		E6A42802322F98309F408755 /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10ED736E88AE04E73BB5967F /* FavoritesView.swift */; };
@@ -115,7 +119,9 @@
 		1B40B184FC3306E568599EA1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2E643C2CFB3C771594DEEF83 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		30F494A5031780B016198144 /* TinySports Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TinySports Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		315EBAC64E2C90B7FB807B5B /* GameActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameActivityAttributes.swift; sourceTree = "<group>"; };
 		3426990445292B337784E065 /* ScoreboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreboardView.swift; sourceTree = "<group>"; };
+		35646312471BAE6790A72629 /* GameLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameLiveActivity.swift; sourceTree = "<group>"; };
 		36BD288545639F79FAE2F9D8 /* ScoresStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoresStore.swift; sourceTree = "<group>"; };
 		4A831C06AC7E76A89EBA2071 /* GameNotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameNotificationTests.swift; sourceTree = "<group>"; };
 		4F3897D84978132FD6A81B13 /* TodayScoresStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayScoresStoreTests.swift; sourceTree = "<group>"; };
@@ -128,6 +134,7 @@
 		7875C6F40D489FB5DEE173A7 /* TinySportsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TinySportsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		855849FEF61FC7CA2BA94286 /* TinySportsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinySportsApp.swift; sourceTree = "<group>"; };
 		858252978884012110E966AC /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		858D451DBF56A4700A30B4FA /* GameLiveActivityStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameLiveActivityStore.swift; sourceTree = "<group>"; };
 		90BBF26A4BB102B549726F75 /* ScoreStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreStoreTests.swift; sourceTree = "<group>"; };
 		ACC344D4A2A333A8945DCBA1 /* TinySports Widgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = "TinySports Widgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B3B1ED54FC9E65C13C3D54A1 /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
@@ -151,6 +158,7 @@
 			isa = PBXGroup;
 			children = (
 				E891A5716559F29B1AC4F600 /* FollowedGame.swift */,
+				315EBAC64E2C90B7FB807B5B /* GameActivityAttributes.swift */,
 				E8F985636173FF6C64BA2911 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Shared;
@@ -160,6 +168,7 @@
 			isa = PBXGroup;
 			children = (
 				858252978884012110E966AC /* ContentView.swift */,
+				858D451DBF56A4700A30B4FA /* GameLiveActivityStore.swift */,
 				70D76AACED72B9C5CF1E387E /* Info.plist */,
 				B51A1AE439542DD19D0F7361 /* TinySportsIOSApp.swift */,
 				6CBE538CEFC59F75D7DF8971 /* TodayScoresStore.swift */,
@@ -259,6 +268,7 @@
 			isa = PBXGroup;
 			children = (
 				E1CEA7A9F03202AF08EE5CDF /* FollowedGameWidget.swift */,
+				35646312471BAE6790A72629 /* GameLiveActivity.swift */,
 				1B40B184FC3306E568599EA1 /* Info.plist */,
 			);
 			path = TinySportsWidgets;
@@ -520,6 +530,8 @@
 				17F35BE3E227F3FD90377F2B /* AppConfiguration.swift in Sources */,
 				2A99A7BFDDB571C7ED5E5EDF /* ContentView.swift in Sources */,
 				EC91B786B7F278A9E7A6CD91 /* FollowedGame.swift in Sources */,
+				6E225BB0A15BD882CC0E745F /* GameActivityAttributes.swift in Sources */,
+				35E05F400F2238169EB58995 /* GameLiveActivityStore.swift in Sources */,
 				8ADD65CA6DA1B9AA9F19FE4D /* MockData.swift in Sources */,
 				83D92CA150E9011289B9FC97 /* RefreshPolicy.swift in Sources */,
 				D944D427C2E419473201E53D /* ScoreModels.swift in Sources */,
@@ -537,6 +549,8 @@
 				C3A5BB660B243F819B357344 /* AppConfiguration.swift in Sources */,
 				853BE77F4DBB77D5F76A935E /* FollowedGame.swift in Sources */,
 				F9DF89F25C828A929F90939C /* FollowedGameWidget.swift in Sources */,
+				D1D876C2D201CDEDE7BF41A2 /* GameActivityAttributes.swift in Sources */,
+				29CA2C01E9FD7DAE33DFBDA6 /* GameLiveActivity.swift in Sources */,
 				0F4E2CB9956CF0432DC9A360 /* MockData.swift in Sources */,
 				68E35D091F37C243520FE641 /* RefreshPolicy.swift in Sources */,
 				6C43D40B60545965E1EC5D54 /* ScoreModels.swift in Sources */,
