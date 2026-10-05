@@ -6,6 +6,7 @@ final class TodayScoresStore: ObservableObject {
     let league: League
     private let service: any ScoresFetching
     @Published private(set) var scoreboard: ScoreboardResponse?
+    private(set) var scoreboardDay = Calendar.scoreboard.startOfDay(for: Date())
     @Published private(set) var errorMessage: String?
 
     init(league: League, service: any ScoresFetching) {
@@ -15,9 +16,11 @@ final class TodayScoresStore: ObservableObject {
 
     func refresh() async {
         do {
+            let requestedDay = Calendar.scoreboard.startOfDay(for: Date())
             let response = try await service.fetchScores(for: league, dayOffset: 0)
             try Task.checkCancellation()
             guard response.league == league else { throw ScoresServiceError.invalidResponse }
+            scoreboardDay = requestedDay
             scoreboard = response
             errorMessage = nil
         } catch {

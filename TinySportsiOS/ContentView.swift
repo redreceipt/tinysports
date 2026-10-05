@@ -1,8 +1,11 @@
 import SwiftUI
+import WidgetKit
 
 struct ContentView: View {
     let service: any ScoresFetching
     @AppStorage("scores.selectedLeague") private var league: League = .nfl
+    @State private var followedGame = FollowedGameStorage.shared.selection
+    @State private var followError: String?
 
     var body: some View {
         NavigationStack {
@@ -15,10 +18,33 @@ struct ContentView: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("leaguePicker")
 
-                TodayScoresView(league: league, service: service)
+                if let game = followedGame?.game {
+                    HStack {
+                        Text("Following \(game.awayTeam.abbreviation) · \(game.homeTeam.abbreviation)")
+                            .font(.caption)
+                        Spacer()
+                        Button("Stop following") { follow(nil) }
+                    }
+                    .padding(.horizontal)
+                }
+                if let followError {
+                    Text(followError).font(.caption).foregroundStyle(.red)
+                }
+                TodayScoresView(league: league, service: service, followedGame: followedGame, onFollow: follow)
                     .id(league)
             }
             .navigationTitle("TinySports")
+        }
+    }
+
+    private func follow(_ game: FollowedGame?) {
+        do {
+            try FollowedGameStorage.shared.select(game)
+            followedGame = game
+            followError = nil
+            WidgetCenter.shared.reloadTimelines(ofKind: FollowedGameStorage.widgetKind)
+        } catch {
+            followError = "Couldn't save your followed game. Please try again."
         }
     }
 }
@@ -27,9 +53,16 @@ private struct TodayScoresView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store: TodayScoresStore
     @State private var retryCount = 0
+    let followedGame: FollowedGame?
+    let onFollow: (FollowedGame?) -> Void
 
-    init(league: League, service: any ScoresFetching) {
+    init(
+        league: League, service: any ScoresFetching,
+        followedGame: FollowedGame?, onFollow: @escaping (FollowedGame?) -> Void
+    ) {
         _store = StateObject(wrappedValue: TodayScoresStore(league: league, service: service))
+        self.followedGame = followedGame
+        self.onFollow = onFollow
     }
 
     var body: some View {
@@ -93,9 +126,20 @@ private struct TodayScoresView: View {
                     }
                 }
             }
+            let isFollowed = followedGame?.league == store.league && followedGame?.game.id == game.id
+            Button(isFollowed ? "Unfollow game" : "Follow game", systemImage: isFollowed ? "star.fill" : "star") {
+                guard let scoreboard = store.scoreboard else { return }
+                onFollow(isFollowed ? nil : FollowedGame(
+                    league: store.league, game: game, scoreboardDay: store.scoreboardDay,
+                    updatedAt: scoreboard.updatedAt
+                ))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("\(isFollowed ? "Unfollow" : "Follow") \(game.awayTeam.name) vs \(game.homeTeam.name)")
+            .accessibilityIdentifier("follow-\(game.id)")
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

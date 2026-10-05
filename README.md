@@ -13,7 +13,8 @@ Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy)
 - `TinySportsWatchApp/` watchOS SwiftUI app
 - `TinySportsWatchAppTests/` watchOS unit tests
 - `TinySportsiOS/` iPhone scores app (foundation for CarPlay widgets and Live Activities)
-- `TinySportsiOSTests/` iPhone score-loading tests
+- `TinySportsiOSTests/` iPhone score-loading and followed-game tests
+- `TinySportsWidgets/` small followed-game WidgetKit extension
 - `api/` Vercel scores proxy backed by ESPN scoreboard feeds
 - `Config/` build settings for local and release API base URLs
 - `project.yml` XcodeGen spec for the Watch and iPhone targets
@@ -48,9 +49,15 @@ Replace the simulator name with an available iPhone. For read-only testing again
 SCORES_API_SCHEME=https SCORES_API_HOST=tinysports-beta.vercel.app SCORES_API_PORT=
 ```
 
-[#81](https://github.com/redreceipt/tinysports/issues/81) tracks the next steps: a followed-game widget and Live Activity, appearing in CarPlay on iOS 26+. There is no custom CarPlay scene, CarPlay home-screen app, or CarPlay category entitlement in this target. Widgets, Live Activities, game following, and their background update path are not implemented yet.
+Choose **Follow game** to follow one game across leagues; choosing another replaces it. **Stop following** clears the selection. Add TinySports' **Followed Game** small widget to the Home Screen. The selection survives app restarts and is shared with the widget through the App Group `group.com.redreceipt.tinysports.ios` (declared in `Config/SharedScores.entitlements`). Both bundles include a privacy manifest for app-local and App Group preferences.
 
-The development target retains the prototype identifier `com.redreceipt.tinysports.ios`; this does not commit to a separate App Store listing. Packaging must be confirmed before provisioning or distribution. Existing Watch identifiers, signing, and TestFlight automation are unchanged; the pipeline does **not** upload the iPhone app yet.
+The widget fetches the selected game's original scoreboard day, including after midnight, using the same scores API. Its last successful snapshot is kept separately from the app-owned selection so an in-flight fetch cannot restore an unfollowed game. Failed or missing-game responses keep the cached score with a warning. A timeline entry also marks data stale when its freshness interval expires, even if iOS delays the next fetch. `RefreshPolicy` requests updates no sooner than 15 minutes; **WidgetKit controls scheduling, so this is not a real-time score feed**. The iPhone's foreground polling does not drive the widget.
+
+Apple supports these `.systemSmall` widgets in CarPlay on iOS 26+. Drivers select widgets in Settings → General → CarPlay → their vehicle. There is no custom CarPlay scene, CarPlay home-screen app, or CarPlay category entitlement. CarPlay/device-locked runtime validation is still required; Home Screen widget proof alone does not verify the car surface.
+
+[#81](https://github.com/redreceipt/tinysports/issues/81) tracks the next step: an ActivityKit Live Activity and a real background/push update path. Neither is implemented yet.
+
+The development target retains the prototype identifier `com.redreceipt.tinysports.ios`; this does not commit to a separate App Store listing. Packaging must be confirmed before provisioning or distribution. The app and widget identifiers must both be assigned to the App Group in the Apple Developer account, with matching profiles, before device builds can share data. Adding the entitlement in code does not register or approve it. Obtain owner authorization before changing Apple account assets. Existing Watch identifiers, signing, and TestFlight automation are unchanged; the pipeline does **not** upload the iPhone app yet.
 
 ### API
 

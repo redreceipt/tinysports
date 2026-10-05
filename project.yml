@@ -81,6 +81,7 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Config/SharedScores.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 3GY3KC5KC7
         PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports.ios
@@ -92,6 +93,53 @@ targets:
     sources:
       - path: TinySportsiOS
       - path: TinySportsWatchApp/Assets.xcassets
+      - path: TinySportsWatchApp/Models
+      - path: TinySportsWatchApp/Services/APIClient.swift
+      - path: TinySportsWatchApp/Support/AppConfiguration.swift
+      - path: TinySportsWatchApp/Support/MockData.swift
+      - path: TinySportsWatchApp/Support/RefreshPolicy.swift
+    dependencies:
+      - target: TinySports Widgets
+        embed: true
+  TinySports Widgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    info:
+      path: TinySportsWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: TinySports Scores
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            127.0.0.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+            localhost:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+        ScoresAPIHost: $(SCORES_API_HOST)
+        ScoresAPIPath: $(SCORES_API_PATH)
+        ScoresAPIPort: $(SCORES_API_PORT)
+        ScoresAPIScheme: $(SCORES_API_SCHEME)
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Config/SharedScores.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 3GY3KC5KC7
+        PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports.ios.widgets
+        PRODUCT_NAME: TinySportsWidgets
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+    sources:
+      - path: TinySportsWidgets
+      - path: TinySportsiOS/Shared
       - path: TinySportsWatchApp/Models
       - path: TinySportsWatchApp/Services/APIClient.swift
       - path: TinySportsWatchApp/Support/AppConfiguration.swift
