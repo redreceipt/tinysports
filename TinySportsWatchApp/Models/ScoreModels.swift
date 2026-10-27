@@ -62,6 +62,33 @@ struct TeamScore: Codable, Hashable, Identifiable {
     // defaulted memberwise param so existing constructions compile.
     // swiftlint:disable:next implicit_optional_initialization
     var winner: Bool? = nil
+    // Detail-view extras; older API responses omit them.
+    var record: String?
+    var rank: Int?
+    var linescores: [String]?
+    var hits: Int?
+    var errors: Int?
+}
+
+struct GameLeader: Codable, Hashable {
+    let label: String
+    let name: String
+    let detail: String
+}
+
+struct GameDetails: Codable, Hashable {
+    var note: String?
+    var event: String?
+    var result: String?
+    var series: String?
+    var venue: String?
+    var location: String?
+    var broadcast: String?
+    var odds: String?
+    var situation: String?
+    var lastPlay: String?
+    var headline: String?
+    var leaders: [GameLeader]?
 }
 
 struct GameSummary: Codable, Hashable, Identifiable {
@@ -74,6 +101,7 @@ struct GameSummary: Codable, Hashable, Identifiable {
     // Older API responses can still display scores, but must not schedule unverified alerts.
     // swiftlint:disable:next implicit_optional_initialization
     var startTimeConfirmed: Bool? = nil
+    var details: GameDetails?
 
     var statusText: String {
         switch status {

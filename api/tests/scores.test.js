@@ -203,6 +203,71 @@ test("normalizeScoreboard flattens UFC fight cards to one game per fight", async
   assert.equal(result.games[1].status, "scheduled");
 });
 
+test("normalizeScoreboard adds game detail fields", () => {
+  const competitor = (homeAway, abbreviation, extra) => ({
+    id: abbreviation, homeAway, team: { abbreviation }, score: "3",
+    records: [{ type: "total", summary: "5-2" }], curatedRank: { current: 99 }, ...extra
+  });
+  const mlb = normalizeScoreboard({
+    events: [{
+      id: "mlb",
+      status: { type: { state: "in", shortDetail: "Bot 7th" } },
+      competitions: [{
+        venue: { fullName: "Fenway Park", address: { city: "Boston", state: "MA" } },
+        broadcasts: [{ names: ["Fox"] }, { names: ["Fox", "MLB.tv"] }],
+        situation: { balls: 2, strikes: 1, outs: 1, onFirst: true, onThird: true, lastPlay: { text: "Single to left." } },
+        competitors: [
+          competitor("home", "BOS", { hits: 8, errors: 0, linescores: [{ displayValue: "1" }], curatedRank: { current: 4 } }),
+          competitor("away", "NYY")
+        ]
+      }]
+    }]
+  }, "mlb").games[0];
+
+  assert.deepEqual(
+    { record: mlb.homeTeam.record, rank: mlb.homeTeam.rank, linescores: mlb.homeTeam.linescores, hits: mlb.homeTeam.hits },
+    { record: "5-2", rank: 4, linescores: ["1"], hits: 8 }
+  );
+  assert.equal(mlb.awayTeam.rank, null);
+  assert.equal(mlb.details.venue, "Fenway Park");
+  assert.equal(mlb.details.location, "Boston, MA");
+  assert.equal(mlb.details.broadcast, "Fox, MLB.tv");
+  assert.equal(mlb.details.situation, "2-1, 1 out · On 1st, 3rd");
+  assert.equal(mlb.details.lastPlay, "Single to left.");
+
+  const nfl = normalizeScoreboard({
+    events: [{
+      id: "nfl",
+      status: { type: { state: "pre" } },
+      competitions: [{
+        odds: [{ details: "KC -3.5", overUnder: 47.5 }],
+        leaders: [{ shortDisplayName: "PASS", leaders: [{ displayValue: "300 YDS", athlete: { shortName: "P. Mahomes" }, team: { id: "KC" } }] }],
+        competitors: [competitor("home", "KC"), competitor("away", "BAL")]
+      }]
+    }]
+  }, "nfl").games[0];
+
+  assert.equal(nfl.details.odds, "KC -3.5 · O/U 47.5");
+  assert.deepEqual(nfl.details.leaders, [{ label: "PASS · KC", name: "P. Mahomes", detail: "300 YDS" }]);
+
+  const fight = normalizeScoreboard({
+    events: [{
+      name: "UFC 333",
+      competitions: [{
+        type: { abbreviation: "Featherweight" },
+        status: { period: 2, displayClock: "4:54", type: { state: "post" } },
+        details: [{ type: { text: "Round End" } }, { type: { text: "Unofficial Winner Kotko" } }],
+        competitors: [{ id: "1", order: 1, athlete: { displayName: "A" }, records: [{ summary: "29-4-0" }] }]
+      }]
+    }]
+  }, "ufc").games[0];
+
+  assert.equal(fight.details.note, "Featherweight");
+  assert.equal(fight.details.event, "UFC 333");
+  assert.equal(fight.details.result, "KO/TKO · R2 4:54");
+  assert.equal(fight.awayTeam.record, "29-4-0");
+});
+
 test("normalizeScoreboard preserves indeterminate UFC outcomes as null", () => {
   const result = normalizeScoreboard({
     events: [{
