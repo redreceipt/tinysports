@@ -65,12 +65,16 @@ struct ScoreboardView: View {
     @ViewBuilder
     private func rows(games: [GameSummary], favorites: Set<String>) -> some View {
         ForEach(games) { game in
-            GameRowView(
-                game: game,
-                league: scoresStore.selectedLeague,
-                favoritesStore: favoritesStore,
-                highlighted: isFavorite(game, favorites: favorites)
-            )
+            NavigationLink {
+                GameDetailView(game: game, league: scoresStore.selectedLeague)
+            } label: {
+                GameRowView(
+                    game: game,
+                    league: scoresStore.selectedLeague,
+                    favoritesStore: favoritesStore,
+                    highlighted: isFavorite(game, favorites: favorites)
+                )
+            }
         }
     }
 
