@@ -6,6 +6,8 @@ struct RootTabView: View {
     @ObservedObject var gameNotifications: GameNotificationStore
     var teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
 
+    @State private var remoteTeams: [League: [TeamOption]] = [:]
+
     var body: some View {
         NavigationStack {
             ScoreboardView(scoresStore: scoresStore, favoritesStore: favoritesStore)
@@ -13,7 +15,7 @@ struct RootTabView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink {
                             FavoritesView(favoritesStore: favoritesStore, gameNotifications: gameNotifications,
-                                          teamsService: teamsService)
+                                          teamsService: teamsService, remoteTeams: $remoteTeams)
                         } label: {
                             Image(systemName: "star.fill")
                         }

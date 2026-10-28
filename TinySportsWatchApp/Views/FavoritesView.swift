@@ -5,18 +5,10 @@ struct FavoritesView: View {
     @ObservedObject var gameNotifications: GameNotificationStore
     let teamsService: any TeamsFetching
 
-    @State private var searchText = ""
-    @State private var remoteTeams: [League: [TeamOption]] = [:]
+    // Owned by RootTabView so catalogs load once per launch, not per open (#96).
+    @Binding var remoteTeams: [League: [TeamOption]]
 
-    init(
-        favoritesStore: FavoritesStore,
-        gameNotifications: GameNotificationStore,
-        teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
-    ) {
-        self.favoritesStore = favoritesStore
-        self.gameNotifications = gameNotifications
-        self.teamsService = teamsService
-    }
+    @State private var searchText = ""
 
     var body: some View {
         List {
@@ -49,7 +41,9 @@ struct FavoritesView: View {
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await loadRemoteTeams()
+            if remoteTeams.isEmpty {
+                await loadRemoteTeams()
+            }
         }
     }
 
