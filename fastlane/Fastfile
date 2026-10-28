@@ -1,0 +1,270 @@
+# TestFlight automation for TinySports.
+#
+#   fastlane prepare_version    Resolve the marketing version from the
+#                               latest App Store version + merged PR titles,
+#                               and stamp it into project.yml + the Xcode project.
+#   fastlane distribute_internal
+#                               Add the most recent upload to Internal Testers.
+#   fastlane promote [app_version:X] [build_number:Y]
+#                               Submit the current TestFlight build for App
+#                               Review with automatic release after approval.
+#                               No rebuild or re-upload; fills missing en-US release notes.
+#
+# Auth is an App Store Connect API key (Admin): ASC_KEY_ID, ASC_ISSUER_ID
+# env vars plus the .p8 at /tmp/asc_api_key.p8 (written by CI, deleted after).
+
+BUNDLE_ID = "com.redreceipt.tinysports"
+GROUP_NAME = "Internal Testers"
+API_KEY_PATH = "/tmp/asc_api_key.p8"
+ASC_PLATFORM = "IOS"
+
+require_relative "promote_selector"
+
+# Version states where the train is still open for new builds.
+EDITABLE_STATES = %w[
+  PREPARE_FOR_SUBMISSION
+  DEVELOPER_REJECTED
+  REJECTED
+  METADATA_REJECTED
+  INVALID_BINARY
+].freeze
+
+def asc_api_key
+  %w[ASC_KEY_ID ASC_ISSUER_ID].each do |var|
+    UI.user_error!("Missing #{var}. Set it from the App Store Connect API key (see README).") if ENV[var].to_s.empty?
+  end
+  UI.user_error!("Missing API key file at #{API_KEY_PATH}. Decode ASC_PRIVATE_KEY_B64 there first (see README).") unless File.exist?(API_KEY_PATH)
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_filepath: API_KEY_PATH,
+    in_house: false
+  )
+end
+
+def project_version
+  File.read(File.join(__dir__, "../project.yml"))[/MARKETING_VERSION:\s*["']?(\d+\.\d+\.\d+)/, 1]
+end
+
+def set_project_version(version)
+  root = File.expand_path("..", __dir__)
+  {
+    "project.yml" => [/MARKETING_VERSION:\s*\S+/, "MARKETING_VERSION: #{version}"],
+    "TinySports.xcodeproj/project.pbxproj" => [/MARKETING_VERSION = \d+\.\d+\.\d+;/, "MARKETING_VERSION = #{version};"]
+  }.each do |rel, (pattern, replacement)|
+    path = File.join(root, rel)
+    content = File.read(path).gsub(pattern, replacement)
+    File.write(path, content)
+  end
+end
+
+def bump(version, kind)
+  major, minor, patch = version.split(".").map(&:to_i)
+  case kind
+  when :major then "#{major + 1}.0.0"
+  when :minor then "#{major}.#{minor + 1}.0"
+  else "#{major}.#{minor}.#{patch + 1}"
+  end
+end
+
+def bump_kind
+  anchor = `git log -1 --format=%H -S "MARKETING_VERSION" -- project.yml`.strip
+  range = anchor.empty? ? "HEAD" : "#{anchor}..HEAD"
+  titles = `git log #{range} --format=%s`.split("\n")
+  if titles.any? { |t| t.match?(/!:/) || t.match?(/breaking change/i) }
+    :major
+  elsif titles.any? { |t| t.match?(/\bfeat[:(]/i) }
+    :minor
+  else
+    :patch
+  end
+end
+
+platform :ios do
+lane :initialize_signing do
+  setup_ci
+  match(api_key: asc_api_key, readonly: false)
+end
+
+lane :build_upload do
+  setup_ci
+  key = asc_api_key
+  match(api_key: key, readonly: true)
+  build_number = latest_testflight_build_number(
+    api_key: key, app_identifier: BUNDLE_ID, version: ENV.fetch("APP_VERSION"), initial_build_number: 0
+  ) + 1
+  increment_build_number(build_number: build_number, xcodeproj: "TinySports.xcodeproj")
+  gym(scheme: "TinySports", configuration: "Release", export_method: "app-store",
+      export_options: { manageAppVersionAndBuildNumber: false })
+  pilot(api_key: key, app_identifier: BUNDLE_ID, app_platform: "ios", skip_waiting_for_build_processing: true)
+end
+
+lane :prepare_version do
+  asc_api_key # also sets Spaceship::ConnectAPI.token
+  app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+  UI.user_error!("App not found: #{BUNDLE_ID}") if app.nil?
+  latest = app.get_latest_app_store_version
+  UI.user_error!("No App Store versions found") if latest.nil?
+
+  live_v = latest.version_string
+  live_state = latest.app_version_state
+  proj_v = project_version
+
+  target =
+    if Gem::Version.new(proj_v) > Gem::Version.new(live_v)
+      proj_v
+    elsif EDITABLE_STATES.include?(live_state)
+      live_v
+    else
+      bump(live_v, bump_kind)
+    end
+
+  set_project_version(target)
+  UI.message("Version: project=#{proj_v} live=#{live_v} (#{live_state}) -> #{target}")
+  File.open(ENV["GITHUB_ENV"], "a") { |f| f.puts("APP_VERSION=#{target}") } if ENV["GITHUB_ENV"]
+end
+
+lane :distribute_internal do
+  asc_api_key
+  app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+  UI.user_error!("App not found: #{BUNDLE_ID}") if app.nil?
+  version = ENV.fetch("APP_VERSION")
+  cutoff = Time.parse(ENV.fetch("UPLOAD_START"))
+  deadline = Time.now + 30 * 60
+
+  build = nil
+  loop do
+    candidates = Spaceship::ConnectAPI::Build.all(
+      app_id: app.id, version: version, platform: "IOS", sort: "-uploadedDate", limit: 10
+    ).select { |b| Time.parse(b.uploaded_date.to_s) > cutoff }
+    build = candidates.first
+    break if build && build.processing_state != "PROCESSING"
+    UI.user_error!("Timed out waiting for build #{version} to upload") if Time.now > deadline
+    UI.message("Waiting for build #{version} to appear...")
+    sleep 60
+  end
+  UI.user_error!("Build #{version} did not process (#{build.processing_state})") unless build.processing_state == "VALID"
+
+  groups = app.get_beta_groups.select { |g| g.matches_identifiers?([GROUP_NAME]) }
+  UI.user_error!("Group not found: #{GROUP_NAME}") if groups.empty?
+  build.add_beta_groups(beta_groups: groups)
+  UI.message("Added build #{version} (#{build.version}) to #{GROUP_NAME}")
+end
+
+lane :promote do |options|
+  dry_run = options[:dry_run].to_s == "true"
+  if ENV["GITHUB_ACTIONS"] == "true" && ENV["GITHUB_REF"] != "refs/heads/main" && !dry_run
+    UI.user_error!("Production promotion must run from main.")
+  end
+  pinned_version = options[:app_version] || ENV["PROMOTE_APP_VERSION"]
+  pinned_build = options[:build_number] || ENV["PROMOTE_BUILD_NUMBER"]
+  pinned_version = nil if pinned_version.to_s.strip.empty?
+  pinned_build = nil if pinned_build.to_s.strip.empty?
+
+  key = asc_api_key # also sets Spaceship::ConnectAPI.token
+  app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+  UI.user_error!("App not found: #{BUNDLE_ID}. Check the bundle ID and API key team.") if app.nil?
+
+  # A review already in flight must finish before anything changes.
+  in_review = app.get_in_review_app_store_version(platform: ASC_PLATFORM)
+  UI.user_error!("Version #{in_review.version_string} is already in review. Wait for the outcome before promoting another build.") unless in_review.nil?
+  pending = app.get_pending_release_app_store_version(platform: ASC_PLATFORM)
+  UI.user_error!("Version #{pending.version_string} is approved and pending release. Release it before promoting another build.") unless pending.nil?
+
+  # The intended release version is the open editable train, unless pinned.
+  requested = pinned_version
+  if requested.nil? && pinned_build.nil?
+    edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+    requested = edit.version_string unless edit.nil?
+  end
+
+  raw = Spaceship::ConnectAPI::Build.all(
+    app_id: app.id, version: requested, build_number: pinned_build, platform: ASC_PLATFORM, sort: "-uploadedDate", limit: 100
+  )
+  builds = raw.map do |b|
+    { version: b.app_version, build_number: b.version, processing_state: b.processing_state, expired: b.expired }
+  end
+  selection = select_promote_build(builds, pinned_version: pinned_version, pinned_build: pinned_build)
+  UI.message("Selected TestFlight build #{selection[:version]} (#{selection[:build_number]}) for review")
+
+  # Fail before submission when the store version cannot accept this build.
+  edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+  if edit && !EDITABLE_STATES.include?(edit.app_version_state)
+    UI.user_error!("Version #{edit.version_string} is #{edit.app_version_state}; wait for its review/release before promoting.")
+  end
+  if edit && edit.version_string != selection[:version]
+    UI.user_error!("Conflicting editable version #{edit.version_string}: the selected build is #{selection[:version]}. Submit or remove version #{edit.version_string} first, or pin app_version/build_number explicitly.")
+  end
+  picked = raw.find { |b| b.app_version.to_s == selection[:version] && b.version.to_s == selection[:build_number] }
+  if picked && picked.build_beta_detail && picked.missing_export_compliance?
+    UI.user_error!("Build #{selection[:version]} (#{selection[:build_number]}) is missing export compliance information. Set it in TestFlight, then retry.")
+  end
+
+  if dry_run
+    result = "Preflight: #{BUNDLE_ID} / #{selection[:version]} (#{selection[:build_number]}) is processed, unexpired, and eligible. No changes made."
+    UI.success(result)
+    File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts(result) } if ENV["GITHUB_STEP_SUMMARY"]
+    next
+  end
+
+  if options[:links_only].to_s == "true"
+    UI.user_error!("Create the editable store version before updating links.") unless edit
+    info = app.fetch_edit_app_info
+    UI.user_error!("No editable app information found.") unless info
+    privacy_url = "https://tinysports-beta.vercel.app/privacy"
+    support_url = "https://tinysports-beta.vercel.app/"
+    info.get_app_info_localizations.each { |loc| loc.update(attributes: { privacyPolicyUrl: privacy_url }) }
+    edit.get_app_store_version_localizations.each { |loc| loc.update(attributes: { supportUrl: support_url }) }
+    privacy = info.get_app_info_localizations
+    support = edit.get_app_store_version_localizations
+    unless !privacy.empty? && privacy.all? { |loc| loc.privacy_policy_url == privacy_url } &&
+           !support.empty? && support.all? { |loc| loc.support_url == support_url }
+      UI.user_error!("Store links were not confirmed; inspect App Store Connect.")
+    end
+    result = "Verified store links for #{edit.version_string}: privacy=#{privacy_url}, support=#{support_url}. No review submitted."
+    UI.success(result)
+    File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts(result) } if ENV["GITHUB_STEP_SUMMARY"]
+    next
+  end
+
+  # skip_metadata also skips deliver's automatic_release setting; set it explicitly.
+  app.ensure_version!(selection[:version], platform: ASC_PLATFORM) unless edit
+  edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+  default_notes = "Bug fixes and performance improvements."
+  edit.get_app_store_version_localizations.each do |locale|
+    next unless locale.locale == "en-US" && locale.whats_new.to_s.strip.empty?
+    locale.update(attributes: { whatsNew: default_notes })
+    saved = edit.get_app_store_version_localizations.find { |item| item.locale == locale.locale }
+    UI.user_error!("Release notes were not saved.") unless saved&.whats_new == default_notes
+    UI.message("What's New (#{locale.locale}): #{saved.whats_new}")
+  end
+  edit.update(attributes: { releaseType: "AFTER_APPROVAL" })
+
+  # Reuses the metadata/screenshots already in App Store Connect; the
+  # binary is the already-uploaded build. Apple review still applies.
+  deliver(
+    api_key: key,
+    app_identifier: BUNDLE_ID,
+    platform: "ios",
+    app_version: selection[:version],
+    build_number: selection[:build_number],
+    skip_binary_upload: true,
+    skip_metadata: true,
+    skip_screenshots: true,
+    force: true,
+    submit_for_review: true,
+    automatic_release: true,
+    precheck_include_in_app_purchases: false
+  )
+  submitted = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: edit.id, includes: "build")
+  unless %w[WAITING_FOR_REVIEW IN_REVIEW].include?(submitted.app_version_state) &&
+         submitted.build&.id == picked.id && submitted.release_type == "AFTER_APPROVAL"
+    UI.user_error!("Submission not confirmed: state=#{submitted.app_version_state}, release=#{submitted.release_type}. Inspect App Store Connect before retrying.")
+  end
+  result = "Submitted build #{selection[:version]} (#{selection[:build_number]}) for App Review with automatic release after approval."
+  UI.message(result)
+  summary = ENV["GITHUB_STEP_SUMMARY"]
+  File.open(summary, "a") { |f| f.puts("**Promote:** #{result}\n") } if summary && !summary.empty?
+end
+
+end

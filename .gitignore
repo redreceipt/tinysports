@@ -13,3 +13,5 @@ xcuserdata/
 *.xcscmblueprint
 .appstore-screenshots/
 TinySports 20*/
+fastlane/report.xml
+fastlane/README.md

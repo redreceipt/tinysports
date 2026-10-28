@@ -2,23 +2,30 @@ import SwiftUI
 
 struct FavoritesView: View {
     @ObservedObject var favoritesStore: FavoritesStore
-    @ObservedObject var catalogStore: TeamCatalogStore
+    @ObservedObject var gameNotifications: GameNotificationStore
     let teamsService: any TeamsFetching
+
+    // Owned by RootTabView so catalogs load once per launch, not per open (#96).
+    @Binding var remoteTeams: [League: [TeamOption]]
 
     @State private var searchText = ""
 
-    init(
-        favoritesStore: FavoritesStore,
-        catalogStore: TeamCatalogStore,
-        teamsService: any TeamsFetching = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
-    ) {
-        self.favoritesStore = favoritesStore
-        self.catalogStore = catalogStore
-        self.teamsService = teamsService
-    }
-
     var body: some View {
         List {
+            Section {
+                Toggle("Game start alerts", isOn: Binding(
+                    get: { gameNotifications.isEnabled },
+                    set: { enabled in Task { await gameNotifications.setEnabled(enabled) } }
+                ))
+                .disabled(gameNotifications.isRequestingPermission)
+                Text(gameNotifications.message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } footer: {
+                Text("5 min before favorite games today/tomorrow. Open daily; "
+                     + "changes while closed may be missed. No UFC alerts.")
+            }
+
             searchField
 
             if hasVisibleTeams {
@@ -34,7 +41,9 @@ struct FavoritesView: View {
         .navigationTitle("Favorites")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await catalogStore.load(service: teamsService)
+            if remoteTeams.isEmpty {
+                await loadRemoteTeams()
+            }
         }
     }
 
@@ -76,7 +85,7 @@ struct FavoritesView: View {
 
     private func teamRow(_ team: TeamOption, league: League) -> some View {
         Button {
-            favoritesStore.toggle(teamID: team.id, in: league)
+            favoritesStore.toggle(teamID: team.id, name: team.name, in: league)
         } label: {
             HStack {
                 VStack(alignment: .leading) {
@@ -100,8 +109,47 @@ struct FavoritesView: View {
     }
 
     private func teams(for league: League) -> [TeamOption] {
-        let teams = catalogStore.teams(for: league) ?? TeamCatalog.teams(for: league)
+        let base = remoteTeams[league] ?? TeamCatalog.teams(for: league)
+
+        // Leagues without a team catalog (UFC fighters vary per card) still
+        // surface favorited entries so they stay manageable once added from the scoreboard.
+        if base.isEmpty {
+            return TeamCatalog.teams(favoriteOptions(for: league), matching: searchText)
+        }
+
+        let teams = base
 
         return TeamCatalog.teams(teams, matching: searchText)
+    }
+
+    private func favoriteOptions(for league: League) -> [TeamOption] {
+        favoritesStore.favorites(for: league).map {
+            TeamOption(id: $0, name: favoritesStore.favoriteName(for: $0, in: league) ?? $0)
+        }.sorted { $0.name < $1.name }
+    }
+
+    private func loadRemoteTeams() async {
+        var loadedTeams: [League: [TeamOption]] = [:]
+
+        await withTaskGroup(of: (League, [TeamOption]?).self) { group in
+            for league in League.allCases {
+                group.addTask {
+                    do {
+                        let response = try await teamsService.fetchTeams(for: league)
+                        return (league, response.teams)
+                    } catch {
+                        return (league, nil)
+                    }
+                }
+            }
+
+            for await (league, teams) in group {
+                if let teams, !teams.isEmpty {
+                    loadedTeams[league] = teams
+                }
+            }
+        }
+
+        remoteTeams = loadedTeams
     }
 }

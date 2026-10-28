@@ -54,6 +54,7 @@ final class ScoresStore: ObservableObject {
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
     private var isActive = false
+    private var fetchedAt: [ScoreboardKey: Date] = [:]
     private var suppressSelectedDayRefresh = false
     private var discoveredPreviousDayOffset: Int?
     private var discoveredFutureDayOffset: Int?
@@ -117,7 +118,7 @@ final class ScoresStore: ObservableObject {
 
     func refreshCurrentLeague() async {
         let needsSpinner = games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty
-        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner)
+        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner, force: true)
     }
 
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
@@ -128,7 +129,10 @@ final class ScoresStore: ObservableObject {
         // current week, so the -1...7 window is still needed to find the first available
         // day, but only when today is empty). Neighbors otherwise load on demand via
         // selectedDayOffset.didSet.
-        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: showSpinnerForSelectedDay)
+        await refresh(
+            league: selectedLeague, dayOffset: selectedDayOffset,
+            showSpinner: showSpinnerForSelectedDay, force: true
+        )
 
         guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
 
@@ -148,13 +152,27 @@ final class ScoresStore: ObservableObject {
         await withTaskGroup(of: Void.self) { group in
             for dayOffset in dayOffsets {
                 group.addTask { [weak self] in
-                    await self?.refresh(league: league, dayOffset: dayOffset)
+                    await self?.refresh(league: league, dayOffset: dayOffset, force: true)
                 }
             }
         }
     }
 
-    func refresh(league: League, dayOffset: Int, showSpinner: Bool = false) async {
+    func refresh(league: League, dayOffset: Int, showSpinner: Bool = false, force: Bool = false) async {
+        let key = ScoreboardKey(league: league, dayOffset: dayOffset)
+
+        // ponytail: per-day TTL reuses RefreshPolicy tiers so swiping between
+        // just-loaded days skips the network; force paths bypass it.
+        if !force, let loadedAt = fetchedAt[key] {
+            let ttl = TimeInterval(RefreshPolicy.interval(
+                for: games(for: league, dayOffset: dayOffset),
+                dayOffset: dayOffset
+            ))
+            if Date().timeIntervalSince(loadedAt) < ttl {
+                return
+            }
+        }
+
         if showSpinner {
             isLoading = true
         }
@@ -163,7 +181,8 @@ final class ScoresStore: ObservableObject {
 
         do {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
-            boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = scoreboard
+            boards[key] = scoreboard
+            fetchedAt[key] = Date()
         } catch {
             if !Self.isCancellation(error) {
                 logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
@@ -449,6 +468,7 @@ final class ScoresStore: ObservableObject {
                 updatedAt: scoreboard.updatedAt,
                 games: games
             )
+            fetchedAt[ScoreboardKey(league: league, dayOffset: dayOffset)] = Date()
         }
 
         discoveredPreviousDayOffset = gamesByDayOffset.keys
