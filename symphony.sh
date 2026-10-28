@@ -88,9 +88,9 @@ service_pr() {
   if [ ! -d "$dir/.git" ]; then
     gh repo clone "$REPO" "$dir" -- --depth 1
   fi
-  (cd "$dir" && git fetch origin "$branch" 2>/dev/null && git checkout "$branch" 2>/dev/null && git pull --ff-only 2>/dev/null) || echo "checkout $branch failed, continuing"
+  (cd "$dir" && git fetch origin "$branch" main 2>/dev/null && git checkout "$branch" 2>/dev/null && git pull --ff-only 2>/dev/null) || echo "checkout $branch failed, continuing"
   prompt="$(cat "$dir/WORKFLOW.md" 2>/dev/null || cat WORKFLOW.md)"
-  (cd "$dir" && run_pi "Service open PR #$pr (branch $branch, issue GH-$n) in $REPO. Inspect with: gh pr view $pr --json checks,comments,reviews + gh pr checks $pr + gh api for unresolved review threads. Fix failing CI checks and address actionable review/PR feedback narrowly; ignore Vercel preview comments and stale/invalid threads. Validate per repo rules (npm test/lint, xcodebuild when available), refresh proof in ## Proof, push to the same branch. Do not merge, do not open a new PR, do not touch other checkouts. If already green with no actionable feedback, do nothing.
+  (cd "$dir" && run_pi "Service open PR #$pr (branch $branch, issue GH-$n) in $REPO. Inspect with: gh pr view $pr --json mergeable,mergeStateStatus,checks,comments,reviews + gh pr checks $pr + gh api for unresolved review threads. Sync with main first: merge origin/main into the branch and resolve any conflicts narrowly (keep both intents, prefer main on unrelated hunks); if conflicts need human judgment, push what resolves cleanly and comment on the PR what remains. Then fix failing CI checks and address actionable review/PR feedback narrowly; ignore Vercel preview comments and stale/invalid threads. Validate per repo rules (npm test/lint, xcodebuild when available), refresh proof in ## Proof, push to the same branch. Do not merge the PR into main, do not open a new PR, do not touch other checkouts. If already green, in sync with main, with no actionable feedback, do nothing.
 ---
 $prompt") || echo "pi failed for PR #$pr"
 }

@@ -54,6 +54,12 @@ enum MockData {
                 updatedAt: updatedAt,
                 games: cbbGames(for: dayOffset, on: baseDate, calendar: calendar)
             )
+        case .ufc:
+            return ScoreboardResponse(
+                league: .ufc,
+                updatedAt: updatedAt,
+                games: ufcGames(for: dayOffset, on: baseDate, calendar: calendar)
+            )
         }
     }
 
@@ -242,6 +248,60 @@ enum MockData {
                     displayClock: "",
                     homeTeam: TeamScore(id: "ZU", name: "Gonzaga", abbreviation: "ZU", score: 0),
                     awayTeam: TeamScore(id: "SYR", name: "Syracuse", abbreviation: "SYR", score: 0)
+                )
+            ]
+        default:
+            return []
+        }
+    }
+
+    private static func ufcGames(for dayOffset: Int, on baseDate: Date, calendar: Calendar) -> [GameSummary] {
+        switch dayOffset {
+        case -1:
+            return [
+                GameSummary(
+                    id: "ufc-yesterday-1",
+                    status: .final,
+                    startTime: gameDate(hour: 22, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "Final",
+                    homeTeam: TeamScore(
+                        id: "Jauregui", name: "Yazmin Jauregui", abbreviation: "Jauregui",
+                        score: 0, winner: true
+                    ),
+                    awayTeam: TeamScore(
+                        id: "Demopoulos", name: "V. Demopoulos", abbreviation: "Demopoulos",
+                        score: 0, winner: false
+                    )
+                )
+            ]
+        case 0:
+            return [
+                GameSummary(
+                    id: "ufc-today-1",
+                    status: .live,
+                    startTime: gameDate(hour: 21, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "R2 3:12",
+                    homeTeam: TeamScore(id: "Rosas Jr.", name: "Raul Rosas Jr.", abbreviation: "Rosas Jr.", score: 0),
+                    awayTeam: TeamScore(id: "Barcelos", name: "R. Barcelos", abbreviation: "Barcelos", score: 0)
+                ),
+                GameSummary(
+                    id: "ufc-today-2",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 23, minute: 30, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "Pimblett", name: "Paddy Pimblett", abbreviation: "Pimblett", score: 0),
+                    awayTeam: TeamScore(id: "Gaethje", name: "Justin Gaethje", abbreviation: "Gaethje", score: 0)
+                )
+            ]
+        case 1, 3, 6:
+            return [
+                GameSummary(
+                    id: "ufc-upcoming-\(dayOffset)-1",
+                    status: .scheduled,
+                    startTime: gameDate(hour: 22, minute: 0, on: baseDate, calendar: calendar),
+                    displayClock: "",
+                    homeTeam: TeamScore(id: "Volk", name: "A. Volkanovski", abbreviation: "Volk", score: 0),
+                    awayTeam: TeamScore(id: "Lopes", name: "Diego Lopes", abbreviation: "Lopes", score: 0)
                 )
             ]
         default:
