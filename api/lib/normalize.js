@@ -23,14 +23,149 @@ function normalizeDisplayClock(event, status) {
 }
 
 function normalizeTeam(team) {
+  // UFC competitors carry an athlete instead of a team.
+  if (team?.athlete && !team?.team) {
+    const athlete = team.athlete;
+    const abbreviation = athlete.shortName || athlete.abbreviation || initialsOf(athlete.displayName || athlete.fullName) || "TBD";
+
+    return {
+      // Stable ESPN competitor id for identity (shortNames like "V. Demopoulos" can collide).
+      id: team?.id || athlete?.id || abbreviation,
+      name: athlete.displayName || athlete.fullName || athlete.shortName || abbreviation,
+      abbreviation,
+      score: Number.parseInt(team?.score ?? "0", 10) || 0,
+      winner: team?.winner ?? null,
+      record: recordOf(team)
+    };
+  }
+
   const abbreviation = team?.team?.abbreviation || team?.team?.shortDisplayName || team?.team?.id || "TBD";
+  const rank = team?.curatedRank?.current;
 
   return {
     id: abbreviation,
     name: team?.team?.displayName || team?.team?.shortDisplayName || abbreviation,
     abbreviation,
-    score: Number.parseInt(team?.score ?? "0", 10) || 0
+    score: Number.parseInt(team?.score ?? "0", 10) || 0,
+    winner: team?.winner ?? null,
+    record: recordOf(team),
+    // ESPN uses 99 for unranked.
+    rank: rank >= 1 && rank <= 25 ? rank : null,
+    linescores: team?.linescores?.map((line) => line.displayValue ?? String(line.value ?? "")) ?? null,
+    hits: team?.hits ?? null,
+    errors: team?.errors ?? null
   };
+}
+
+function recordOf(competitor) {
+  const records = competitor?.records ?? [];
+  return (records.find((record) => record.type === "total") ?? records[0])?.summary ?? null;
+}
+
+const FIGHT_METHODS = { Kotko: "KO/TKO", Submission: "Submission", Decision: "Decision" };
+
+function fightResult(competition) {
+  const text = competition?.details?.find((detail) => detail?.type?.text?.startsWith("Unofficial Winner"))?.type?.text;
+  const method = text?.replace("Unofficial Winner ", "");
+  const status = competition?.status;
+  const ending = status?.period ? `R${status.period} ${status.displayClock ?? ""}`.trim() : null;
+  return [FIGHT_METHODS[method] ?? method, ending].filter(Boolean).join(" · ") || null;
+}
+
+function situationText(situation, league) {
+  if (!situation) {
+    return null;
+  }
+
+  if (league === "mlb") {
+    if (situation.outs == null) {
+      return null;
+    }
+
+    const bases = ["1st", "2nd", "3rd"].filter((_, index) => situation[["onFirst", "onSecond", "onThird"][index]]);
+    return [
+      `${situation.balls ?? 0}-${situation.strikes ?? 0}, ${situation.outs} out${situation.outs === 1 ? "" : "s"}`,
+      bases.length ? `On ${bases.join(", ")}` : null
+    ].filter(Boolean).join(" · ");
+  }
+
+  return situation.downDistanceText || null;
+}
+
+function leader(label, entry) {
+  const name = entry?.athlete?.shortName || entry?.athlete?.displayName;
+  return name ? { label, name, detail: entry?.displayValue ?? "" } : null;
+}
+
+function pitcherDetail(athlete) {
+  const stats = Object.fromEntries((athlete?.statistics ?? []).map((stat) => [stat.abbreviation, stat.displayValue]));
+  return stats.W != null ? `${stats.W}-${stats.L ?? 0}, ${stats.ERA ?? "-"} ERA` : (athlete?.record ?? "");
+}
+
+function normalizeLeaders(competition, league, status) {
+  const competitors = competition?.competitors ?? [];
+  const abbreviationFor = (id) => competitors.find((team) => team.id === id)?.team?.abbreviation;
+
+  // Baseball: decisions after the game, probable starters before it.
+  const featured = competition?.status?.featuredAthletes ?? [];
+  if (featured.length) {
+    return featured.map((athlete) => leader(athlete.abbreviation, { ...athlete, displayValue: pitcherDetail(athlete) }))
+      .filter(Boolean);
+  }
+
+  // Football: game (or season) passing/rushing/receiving leaders.
+  if ((league === "nfl" || league === "cfb") && competition?.leaders?.length) {
+    return competition.leaders.map((category) => {
+      const top = category?.leaders?.[0];
+      const team = abbreviationFor(top?.team?.id ?? top?.athlete?.team?.id);
+      return leader([category.shortDisplayName || category.abbreviation, team].filter(Boolean).join(" · "), top);
+    }).filter(Boolean);
+  }
+
+  const leaders = [];
+  for (const team of ["away", "home"].map((side) => competitors.find((entry) => entry.homeAway === side))) {
+    const abbreviation = team?.team?.abbreviation;
+    const probable = status === "scheduled" ? team?.probables?.[0] : null;
+    // Basketball "rating" carries the team's top all-around line.
+    const rating = team?.leaders?.find((category) => category.name === "rating")?.leaders?.[0];
+
+    if (probable) {
+      leaders.push(leader(`${abbreviation} SP`, { ...probable, displayValue: pitcherDetail(probable) }));
+    } else if (rating) {
+      leaders.push(leader(abbreviation, rating));
+    }
+  }
+
+  return leaders.filter(Boolean);
+}
+
+function normalizeDetails(event, competition, league, status) {
+  const venue = competition?.venue;
+  const odds = competition?.odds?.[0];
+  const broadcasts = [...new Set((competition?.broadcasts ?? []).flatMap((broadcast) => broadcast?.names ?? []))];
+  const live = status === "live";
+
+  return {
+    note: (league === "ufc" ? competition?.type?.abbreviation : competition?.notes?.[0]?.headline) || null,
+    event: league === "ufc" ? event?.name ?? null : null,
+    result: league === "ufc" && status === "final" ? fightResult(competition) : null,
+    series: competition?.series?.summary || null,
+    venue: venue?.fullName || null,
+    location: [venue?.address?.city, venue?.address?.state].filter(Boolean).join(", ") || null,
+    broadcast: broadcasts.join(", ") || null,
+    odds: status === "scheduled" && odds
+      ? [odds.details, odds.overUnder != null ? `O/U ${odds.overUnder}` : null].filter(Boolean).join(" · ") || null
+      : null,
+    situation: live ? situationText(competition?.situation, league) : null,
+    lastPlay: live ? competition?.situation?.lastPlay?.text || null : null,
+    headline: status === "final" ? competition?.headlines?.[0]?.shortLinkText || null : null,
+    leaders: league === "ufc" ? [] : normalizeLeaders(competition, league, status)
+  };
+}
+
+function initialsOf(name) {
+  const initials = String(name ?? "").split(/\s+/).filter(Boolean).map((part) => part[0]).join("").toUpperCase();
+  return initials || null;
 }
 
 export function normalizeTeams(payload, league) {
@@ -61,22 +196,50 @@ export function normalizeTeams(payload, league) {
   };
 }
 
-export function normalizeScoreboard(payload, league) {
-  const games = (payload?.events ?? []).map((event) => {
-    const competitors = event?.competitions?.[0]?.competitors ?? [];
-    const home = competitors.find((team) => team.homeAway === "home");
-    const away = competitors.find((team) => team.homeAway === "away");
-    const status = normalizeStatus(event);
+function normalizeGame(event, league) {
+  const competitors = event?.competitions?.[0]?.competitors ?? [];
+  const home = competitors.find((team) => team.homeAway === "home");
+  const away = competitors.find((team) => team.homeAway === "away");
+  const status = normalizeStatus(event);
 
-    return {
-      id: event?.id || crypto.randomUUID(),
-      status,
-      startTime: event?.date,
-      displayClock: normalizeDisplayClock(event, status),
-      homeTeam: normalizeTeam(home),
-      awayTeam: normalizeTeam(away)
-    };
-  });
+  return {
+    id: event?.id || crypto.randomUUID(),
+    status,
+    startTime: event?.date,
+    // Unknown, postponed, canceled, and TBD times must not become kickoff alerts.
+    startTimeConfirmed: event?.status?.type?.name === "STATUS_SCHEDULED"
+      && event?.competitions?.[0]?.timeValid === true,
+    displayClock: normalizeDisplayClock(event, status),
+    homeTeam: normalizeTeam(home),
+    awayTeam: normalizeTeam(away),
+    details: normalizeDetails(event, event?.competitions?.[0], league, status)
+  };
+}
+
+function normalizeFight(event, competition, index) {
+  const competitors = competition?.competitors ?? [];
+  const home = competitors.find((fighter) => fighter?.order === 2) ?? competitors[1];
+  const away = competitors.find((fighter) => fighter?.order === 1) ?? competitors[0];
+  const status = normalizeStatus(competition);
+
+  return {
+    id: competition?.id ?? `${event?.id ?? crypto.randomUUID()}-fight-${index}`,
+    status,
+    startTime: competition?.date ?? event?.date,
+    displayClock: normalizeDisplayClock(competition, status),
+    homeTeam: normalizeTeam(home),
+    awayTeam: normalizeTeam(away),
+    details: normalizeDetails(event, competition, "ufc", status)
+  };
+}
+
+export function normalizeScoreboard(payload, league) {
+  // UFC events are fight cards: each competition is a fight, so flatten them into games.
+  const games = (payload?.events ?? []).flatMap((event) =>
+    league === "ufc"
+      ? (event?.competitions ?? []).map((competition, index) => normalizeFight(event, competition, index))
+      : [normalizeGame(event, league)]
+  );
 
   return {
     league,

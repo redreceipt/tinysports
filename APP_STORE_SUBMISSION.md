@@ -1,6 +1,6 @@
 ## TinySports App Store Submission
 
-Version: `0.3.0`
+Version: `0.3.1`
 Build: `9`
 Primary platform: `watchOS`
 Bundle IDs:
@@ -34,7 +34,10 @@ Keywords:
 `sports,scores,nfl,nba,mlb,college,watch,scoreboard,live`
 
 Support URL:
-Use the project/site URL you want customers to see publicly.
+`https://tinysports-beta.vercel.app/`
+
+Privacy Policy URL:
+`https://tinysports-beta.vercel.app/privacy`
 
 Marketing URL:
 Optional. Use only if you have a public landing page.
