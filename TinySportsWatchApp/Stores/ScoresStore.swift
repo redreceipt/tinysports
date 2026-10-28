@@ -53,6 +53,7 @@ final class ScoresStore: ObservableObject {
     private let userDefaults: UserDefaults
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
+    private var inFlightRefreshes: Set<ScoreboardKey> = []
     private var isActive = false
     private var fetchedAt: [ScoreboardKey: Date] = [:]
     private var suppressSelectedDayRefresh = false
@@ -95,8 +96,12 @@ final class ScoresStore: ObservableObject {
     private func startActiveRefreshLoop(refreshImmediately: Bool) {
         refreshTask?.cancel()
 
+        // ponytail: launch races the visible-range fetch against scene activation;
+        // skip the immediate refresh when the selected day just fetched (GH-111).
+        let shouldRefreshInitially = refreshImmediately && !hasFreshSelectedDayFetch()
+
         refreshTask = Task { [weak self] in
-            var shouldRefresh = refreshImmediately
+            var shouldRefresh = shouldRefreshInitially
 
             while !Task.isCancelled {
                 if shouldRefresh {
@@ -158,6 +163,15 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    private func hasFreshSelectedDayFetch() -> Bool {
+        let key = ScoreboardKey(league: selectedLeague, dayOffset: selectedDayOffset)
+        if inFlightRefreshes.contains(key) {
+            return true
+        }
+        guard let loadedAt = fetchedAt[key] else { return false }
+        return Date().timeIntervalSince(loadedAt) < TimeInterval(activeRefreshIntervalSeconds())
+    }
+
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false, force: Bool = false) async {
         let key = ScoreboardKey(league: league, dayOffset: dayOffset)
 
@@ -172,6 +186,9 @@ final class ScoresStore: ObservableObject {
                 return
             }
         }
+
+        inFlightRefreshes.insert(key)
+        defer { inFlightRefreshes.remove(key) }
 
         if showSpinner {
             isLoading = true
