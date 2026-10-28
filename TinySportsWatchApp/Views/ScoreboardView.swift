@@ -3,15 +3,31 @@ import SwiftUI
 struct ScoreboardView: View {
     @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
+    // Bound to the store directly, the pager re-renders mid-push and strands its page
+    // indicator on the pushed screen until the crown turns (#127).
+    @State private var selectedDayOffset = 0
 
     var body: some View {
-        TabView(selection: $scoresStore.selectedDayOffset) {
+        TabView(selection: $selectedDayOffset) {
             ForEach(scoresStore.availableDayOffsets, id: \.self) { dayOffset in
                 dayContent(for: dayOffset)
                 .tag(dayOffset)
             }
         }
         .tabViewStyle(.verticalPage(transitionStyle: .blur))
+        .onChange(of: selectedDayOffset) { oldDayOffset, dayOffset in
+            // Removing the shown page snaps the pager to the first one; keep the store's day instead.
+            guard scoresStore.availableDayOffsets.contains(oldDayOffset) else {
+                selectedDayOffset = scoresStore.selectedDayOffset
+                return
+            }
+            if dayOffset != scoresStore.selectedDayOffset {
+                scoresStore.selectedDayOffset = dayOffset
+            }
+        }
+        .onChange(of: scoresStore.selectedDayOffset, initial: true) { _, dayOffset in
+            selectedDayOffset = dayOffset
+        }
         .navigationTitle(scoresStore.title(for: scoresStore.selectedDayOffset))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
