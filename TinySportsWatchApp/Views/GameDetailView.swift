@@ -49,6 +49,10 @@ struct GameDetailView: View {
             }
 
             Section("Info") {
+                // Full names live here so the scoreboard header stays abbreviations only.
+                if league != .ufc {
+                    infoRow("Matchup", "\(game.awayTeam.name) at \(game.homeTeam.name)")
+                }
                 infoRow(league == .ufc ? "Card start" : "Start",
                         game.startTime.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()))
                 infoRow("Event", details.event)
@@ -71,32 +75,102 @@ struct GameDetailView: View {
         }
     }
 
+    @ViewBuilder
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 1) {
+        if league == .ufc {
+            VStack(alignment: .leading, spacing: 6) {
                 if let note = details.note {
                     Text(note)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
+                status
+                competitorRow(game.awayTeam, opponent: game.homeTeam)
+                competitorRow(game.homeTeam, opponent: game.awayTeam)
+                result
+            }
+            .padding(.vertical, 2)
+        } else {
+            // The brand guide's single-game scoreboard: giant amber scores, team underneath.
+            VStack(spacing: 4) {
+                if let note = details.note {
+                    Text(note)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                HStack(alignment: .top, spacing: 4) {
+                    scoreColumn(game.awayTeam, opponent: game.homeTeam)
+                    scoreColumn(game.homeTeam, opponent: game.awayTeam)
+                }
+                status
+                result
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+        }
+    }
 
-                Text(statusText)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(game.status == .live ? BrandPalette.accent : .secondary)
+    private var status: some View {
+        Text(statusText)
+            .font(.footnote.weight(.semibold).width(.condensed).monospacedDigit())
+            .foregroundStyle(statusColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    private var statusColor: Color {
+        switch game.status {
+        case .live: return BrandPalette.live
+        case .scheduled: return .primary
+        case .final: return .secondary
+        }
+    }
+
+    @ViewBuilder
+    private var result: some View {
+        if let result = details.result {
+            Text(result)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(BrandPalette.accent)
+                .multilineTextAlignment(league == .ufc ? .leading : .center)
+        }
+    }
+
+    private func scoreColumn(_ team: TeamScore, opponent: TeamScore) -> some View {
+        // Only a final result dims the loser; live scores stay amber like the stadium board.
+        let lost = game.status == .final && team.score < opponent.score
+
+        return VStack(spacing: 0) {
+            if game.status != .scheduled {
+                Text("\(team.score)")
+                    .font(.scoreboard(size: 44))
+                    .foregroundStyle(lost ? AnyShapeStyle(.secondary) : AnyShapeStyle(BrandPalette.accent))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .contentTransition(.numericText(value: Double(team.score)))
+                    .animation(.snappy, value: team.score)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                if let rank = team.rank {
+                    Text("\(rank)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Text(team.abbreviation)
+                    .font((game.status == .scheduled ? Font.title2 : .headline).weight(.bold).width(.condensed))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
 
-            competitorRow(game.awayTeam, opponent: game.homeTeam)
-            competitorRow(game.homeTeam, opponent: game.awayTeam)
-
-            if let result = details.result {
-                Text(result)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(BrandPalette.accent)
+            if let record = team.record {
+                Text(record)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity)
     }
 
     private var statusText: String {
@@ -109,53 +183,29 @@ struct GameDetailView: View {
         }
     }
 
-    private func competitorRow(_ team: TeamScore, opponent: TeamScore) -> some View {
-        let isUFC = league == .ufc
-        // UFC has no scores, so the winner flag decides emphasis; teams use the score.
-        let isTrailing = game.status != .scheduled && (isUFC ? team.winner == false : team.score < opponent.score)
-
-        return HStack(spacing: 6) {
+    /// UFC header rows: no scores, so the winner flag decides emphasis.
+    private func competitorRow(_ fighter: TeamScore, opponent: TeamScore) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    if let rank = team.rank {
-                        Text("\(rank)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text(isUFC ? team.name : team.abbreviation)
-                        .font(isUFC ? .headline : .headline.monospaced())
-                        .lineLimit(1)
-                        .minimumScaleFactor(isUFC ? 0.7 : 1)
-
-                    if isUFC, game.status == .final, team.winner == true {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(BrandPalette.accent)
-                    }
-
-                    if !isUFC, let record = team.record {
-                        Text(record)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Text(isUFC ? team.record ?? "" : team.name)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(fighter.name)
+                    .font(.headline.width(.condensed))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+
+                if let record = fighter.record {
+                    Text(record)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
 
-            Spacer(minLength: 4)
-
-            if !isUFC, game.status != .scheduled {
-                Text("\(team.score)")
-                    .font(.title2.monospacedDigit().weight(.semibold))
+            if game.status == .final, fighter.winner == true {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(BrandPalette.win)
             }
         }
-        .foregroundStyle(isTrailing ? .secondary : .primary)
+        .foregroundStyle(game.status != .scheduled && fighter.winner == false ? .secondary : .primary)
     }
 
     private var hasLinescores: Bool {
