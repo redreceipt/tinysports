@@ -1,0 +1,55 @@
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_store_links_only:
+        description: 'Update privacy/support links to the public website without submitting for review'
+        type: boolean
+        default: false
+      app_version:
+        description: 'Marketing version to promote (e.g. 0.3.1). Blank = current TestFlight train.'
+        required: false
+        default: ''
+      build_number:
+        description: 'Build number to promote (e.g. 9). Blank = latest eligible build.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# Serialized so two promotions never race; an in-flight submission is never cancelled.
+concurrency:
+  group: promote
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  promote:
+    # Production submissions only run from the default branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Write App Store Connect API key
+        env:
+          ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
+        run: |
+          umask 077
+          printf %s "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
+      - name: Promote build or update store links
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          PROMOTE_APP_VERSION: ${{ inputs.app_version }}
+          PROMOTE_BUILD_NUMBER: ${{ inputs.build_number }}
+          UPDATE_STORE_LINKS_ONLY: ${{ inputs.update_store_links_only }}
+        run: bundle exec fastlane ios promote links_only:$UPDATE_STORE_LINKS_ONLY
+      - name: Delete API key
+        if: always()
+        run: rm -f /tmp/asc_api_key.p8

@@ -21,6 +21,10 @@ function currentEasternDateString(now = new Date()) {
   }).format(now).replaceAll("-", "");
 }
 
+function shiftEasternDateString(offsetDays, now = new Date()) {
+  return currentEasternDateString(new Date(now.getTime() + offsetDays * 86400000));
+}
+
 function eventWithState(state) {
   return {
     id: `event-${state}`,
@@ -96,6 +100,23 @@ test("normalizeScoreboard maps NFL events to compact response", async () => {
   assert.equal(result.games[1].status, "scheduled");
 });
 
+test("game alerts require an explicitly scheduled, confirmed start time", () => {
+  const event = eventWithState("pre");
+  event.status.type.name = "STATUS_SCHEDULED";
+  event.competitions[0].timeValid = true;
+  const confirmed = () => normalizeScoreboard({ events: [event] }, "nfl").games[0].startTimeConfirmed;
+  assert.equal(confirmed(), true);
+  for (const name of ["STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_DELAYED", "STATUS_FINAL", undefined]) {
+    event.status.type.name = name;
+    assert.equal(confirmed(), false);
+  }
+  event.status.type.name = "STATUS_SCHEDULED";
+  for (const timeValid of [false, undefined]) {
+    event.competitions[0].timeValid = timeValid;
+    assert.equal(confirmed(), false);
+  }
+});
+
 test("normalizeScoreboard maps NBA final games", async () => {
   const payload = await loadFixture("espn-nba.json");
   const result = normalizeScoreboard(payload, "nba");
@@ -138,7 +159,7 @@ test("handler rejects invalid leagues", async () => {
   await handler({ method: "GET", query: { league: "hockey" } }, response);
 
   assert.equal(response.statusCode, 400);
-  assert.match(response.body, /nfl, nba, mlb, cfb, or cbb/i);
+  assert.match(response.body, /nfl, nba, mlb, cfb, cbb, or ufc/i);
 });
 
 test("handler rejects invalid dates", async () => {
@@ -166,6 +187,117 @@ test("teams handler returns normalized team catalogs", async () => {
   assert.match(response.body, /Clemson Tigers/);
 });
 
+test("normalizeScoreboard flattens UFC fight cards to one game per fight", async () => {
+  const payload = await loadFixture("espn-ufc.json");
+  const result = normalizeScoreboard(payload, "ufc");
+
+  assert.equal(result.league, "ufc");
+  assert.equal(result.games.length, 2);
+  assert.equal(result.games[0].status, "final");
+  assert.equal(result.games[0].homeTeam.name, "Yazmin Jauregui");
+  assert.equal(result.games[0].awayTeam.name, "Vanessa Demopoulos");
+  assert.equal(result.games[0].homeTeam.winner, true);
+  assert.equal(result.games[0].awayTeam.winner, false);
+  assert.equal(result.games[0].homeTeam.id, "5063403");
+  assert.equal(result.games[0].awayTeam.id, "4683395");
+  assert.equal(result.games[1].status, "scheduled");
+});
+
+test("normalizeScoreboard adds game detail fields", () => {
+  const competitor = (homeAway, abbreviation, extra) => ({
+    id: abbreviation, homeAway, team: { abbreviation }, score: "3",
+    records: [{ type: "total", summary: "5-2" }], curatedRank: { current: 99 }, ...extra
+  });
+  const mlb = normalizeScoreboard({
+    events: [{
+      id: "mlb",
+      status: { type: { state: "in", shortDetail: "Bot 7th" } },
+      competitions: [{
+        venue: { fullName: "Fenway Park", address: { city: "Boston", state: "MA" } },
+        broadcasts: [{ names: ["Fox"] }, { names: ["Fox", "MLB.tv"] }],
+        situation: { balls: 2, strikes: 1, outs: 1, onFirst: true, onThird: true, lastPlay: { text: "Single to left." } },
+        competitors: [
+          competitor("home", "BOS", { hits: 8, errors: 0, linescores: [{ displayValue: "1" }], curatedRank: { current: 4 } }),
+          competitor("away", "NYY")
+        ]
+      }]
+    }]
+  }, "mlb").games[0];
+
+  assert.deepEqual(
+    { record: mlb.homeTeam.record, rank: mlb.homeTeam.rank, linescores: mlb.homeTeam.linescores, hits: mlb.homeTeam.hits },
+    { record: "5-2", rank: 4, linescores: ["1"], hits: 8 }
+  );
+  assert.equal(mlb.awayTeam.rank, null);
+  assert.equal(mlb.details.venue, "Fenway Park");
+  assert.equal(mlb.details.location, "Boston, MA");
+  assert.equal(mlb.details.broadcast, "Fox, MLB.tv");
+  assert.equal(mlb.details.situation, "2-1, 1 out · On 1st, 3rd");
+  assert.equal(mlb.details.lastPlay, "Single to left.");
+
+  const nfl = normalizeScoreboard({
+    events: [{
+      id: "nfl",
+      status: { type: { state: "pre" } },
+      competitions: [{
+        odds: [{ details: "KC -3.5", overUnder: 47.5 }],
+        leaders: [{ shortDisplayName: "PASS", leaders: [{ displayValue: "300 YDS", athlete: { shortName: "P. Mahomes" }, team: { id: "KC" } }] }],
+        competitors: [competitor("home", "KC"), competitor("away", "BAL")]
+      }]
+    }]
+  }, "nfl").games[0];
+
+  assert.equal(nfl.details.odds, "KC -3.5 · O/U 47.5");
+  assert.deepEqual(nfl.details.leaders, [{ label: "PASS · KC", name: "P. Mahomes", detail: "300 YDS" }]);
+
+  const fight = normalizeScoreboard({
+    events: [{
+      name: "UFC 333",
+      competitions: [{
+        type: { abbreviation: "Featherweight" },
+        status: { period: 2, displayClock: "4:54", type: { state: "post" } },
+        details: [{ type: { text: "Round End" } }, { type: { text: "Unofficial Winner Kotko" } }],
+        competitors: [{ id: "1", order: 1, athlete: { displayName: "A" }, records: [{ summary: "29-4-0" }] }]
+      }]
+    }]
+  }, "ufc").games[0];
+
+  assert.equal(fight.details.note, "Featherweight");
+  assert.equal(fight.details.event, "UFC 333");
+  assert.equal(fight.details.result, "KO/TKO · R2 4:54");
+  assert.equal(fight.awayTeam.record, "29-4-0");
+});
+
+test("normalizeScoreboard preserves indeterminate UFC outcomes as null", () => {
+  const result = normalizeScoreboard({
+    events: [{
+      id: "draw-card",
+      date: "2026-09-26T21:00Z",
+      competitions: [{
+        id: "draw-fight",
+        status: { type: { state: "post", shortDetail: "Final" } },
+        competitors: [
+          { id: "1", athlete: { displayName: "Fighter A", shortName: "F. A" } },
+          { id: "2", athlete: { displayName: "Fighter B", shortName: "F. B" } }
+        ]
+      }]
+    }]
+  }, "ufc");
+
+  assert.equal(result.games[0].homeTeam.winner, null);
+  assert.equal(result.games[0].awayTeam.winner, null);
+});
+
+test("ufc scoreboard and teams endpoints accept the league", async () => {
+  const payload = await loadFixture("espn-ufc.json");
+  const scores = await runHandlerWithPayload(payload, { league: "ufc" });
+  assert.equal(scores.statusCode, 200);
+  assert.match(scores.body, /Yazmin Jauregui/);
+
+  const teams = await runTeamsHandlerWithPayload({ sports: [{ leagues: [{ teams: [] }] }] }, { league: "ufc" });
+  assert.equal(teams.statusCode, 200);
+});
+
 test("handler uses a short cache header for live scoreboards", async () => {
   const response = await runHandlerWithPayload(
     { events: [eventWithState("in")] },
@@ -187,14 +319,98 @@ test("handler uses a moderate cache header for scheduled games today", async () 
 });
 
 test("handler uses today cache header for date ranges containing today", async () => {
-  const today = currentEasternDateString();
   const response = await runHandlerWithPayload(
     { events: [eventWithState("pre")] },
-    { league: "nba", date: `20200101-${today}` }
+    { league: "nba", date: `${shiftEasternDateString(-2)}-${shiftEasternDateString(2)}` }
   );
 
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["Cache-Control"], "s-maxage=120, stale-while-revalidate=300");
+});
+
+test("handler rejects oversized date ranges", async () => {
+  const response = createResponseRecorder();
+
+  await handler({ method: "GET", query: { league: "nba", date: "20200101-20200301" } }, response);
+
+  assert.equal(response.statusCode, 400);
+  assert.match(response.body, /yyyymmdd/i);
+});
+
+test("handler merges per-day games for date ranges", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    async json() {
+      const dates = url.searchParams.get("dates");
+      return { events: [{ ...eventWithState("post"), id: `game-${dates}` }] };
+    }
+  });
+
+  try {
+    const response = createResponseRecorder();
+    await handler({ method: "GET", query: { league: "nfl", date: "20200101-20200102" } }, response);
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(response.body).games.map((game) => game.id), ["game-20200101", "game-20200102"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fetchLeagueScoreboard fans date ranges out into per-day requests", async () => {
+  const requestedDates = [];
+
+  const result = await fetchLeagueScoreboard(
+    "nfl",
+    { date: "20260920-20260922" },
+    async (url) => {
+      const dates = url.searchParams.get("dates");
+      requestedDates.push(dates);
+      return {
+        ok: true,
+        async json() {
+          return { events: [{ id: `game-${dates}` }] };
+        }
+      };
+    }
+  );
+
+  assert.deepEqual(requestedDates, ["20260920", "20260921", "20260922"]);
+  assert.deepEqual(result.events.map((event) => event.id), ["game-20260920", "game-20260921", "game-20260922"]);
+});
+
+test("fetchLeagueScoreboard normalizes reversed ranges and dedupes games", async () => {
+  const requestedDates = [];
+
+  const result = await fetchLeagueScoreboard(
+    "nba",
+    { date: "20260922-20260920" },
+    async (url) => {
+      requestedDates.push(url.searchParams.get("dates"));
+      return {
+        ok: true,
+        async json() {
+          return { events: [{ id: "same-game" }] };
+        }
+      };
+    }
+  );
+
+  assert.deepEqual(requestedDates, ["20260920", "20260921", "20260922"]);
+  assert.deepEqual(result.events.map((event) => event.id), ["same-game"]);
+});
+
+test("fetchLeagueScoreboard rejects oversized and impossible ranges", async () => {
+  const okFetch = async () => ({
+    ok: true,
+    async json() {
+      return { events: [] };
+    }
+  });
+
+  await assert.rejects(fetchLeagueScoreboard("nfl", { date: "20200101-20200301" }, okFetch), /Invalid date/);
+  await assert.rejects(fetchLeagueScoreboard("nfl", { date: "20261301-20261305" }, okFetch), /Invalid date/);
 });
 
 test("handler uses a long cache header for historical final scoreboards", async () => {
@@ -240,30 +456,35 @@ test("fetchLeagueScoreboard omits dates for default scoreboards", async () => {
 
 test("fetchLeagueScoreboard includes CFB postseason discovery during offseason", async () => {
   const requestedDates = [];
-  let responseIndex = 0;
-  const responses = [
-    { events: [{ id: "future-game", date: "2026-09-05T04:00Z" }] },
-    { events: [{ id: "championship", date: "2026-01-20T00:30Z" }] }
-  ];
 
   const result = await fetchLeagueScoreboard(
     "cfb",
     { now: new Date("2026-05-04T12:00:00Z") },
     async (url) => {
-      requestedDates.push(url.searchParams.get("dates"));
-      const payload = responses[responseIndex];
-      responseIndex += 1;
+      const dates = url.searchParams.get("dates");
+      requestedDates.push(dates);
 
       return {
         ok: true,
         async json() {
-          return payload;
+          if (dates == null) {
+            return { events: [{ id: "future-game", date: "2026-09-05T04:00Z" }] };
+          }
+
+          if (dates === "20260120") {
+            return { events: [{ id: "championship", date: "2026-01-20T00:30Z" }] };
+          }
+
+          return { events: [] };
         }
       };
     }
   );
 
-  assert.deepEqual(requestedDates, [null, "20260101-20260131"]);
+  assert.equal(requestedDates[0], null);
+  assert.equal(requestedDates.length, 32);
+  assert.equal(requestedDates[1], "20260101");
+  assert.equal(requestedDates[31], "20260131");
   assert.deepEqual(result.events.map((event) => event.id), ["future-game", "championship"]);
 });
 
@@ -327,5 +548,5 @@ test("fetchLeagueTeams requests an expanded team catalog", async () => {
 
   assert.ok(requestedURL instanceof URL);
   assert.equal(requestedURL.pathname.endsWith("/teams"), true);
-  assert.equal(requestedURL.searchParams.get("limit"), "500");
+  assert.equal(requestedURL.searchParams.get("limit"), "1000");
 });

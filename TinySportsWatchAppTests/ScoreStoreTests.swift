@@ -102,6 +102,25 @@ final class ScoreStoreTests: XCTestCase {
         }
     }
 
+    private actor DelayedCountingService: ScoresFetching {
+        let response: ScoreboardResponse
+        private(set) var selectedDayCalls = 0
+
+        init(response: ScoreboardResponse) {
+            self.response = response
+        }
+
+        func fetchScores(for league: League) async throws -> ScoreboardResponse {
+            response
+        }
+
+        func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
+            selectedDayCalls += 1
+            try? await Task.sleep(for: .milliseconds(200))
+            return response
+        }
+    }
+
     private actor FlakyDefaultScoresService: ScoresFetching {
         let response: ScoreboardResponse
         private var defaultCalls = 0
@@ -181,6 +200,101 @@ final class ScoreStoreTests: XCTestCase {
         let defaults = UserDefaults(suiteName: testName)!
         defaults.removePersistentDomain(forName: testName)
         return defaults
+    }
+
+    private func writeCache(_ entries: [ScoresStore.CachedScoreboard], defaults: UserDefaults) throws {
+        var dict = [String: ScoresStore.CachedScoreboard]()
+        for entry in entries {
+            dict["\(entry.response.league.rawValue):\(entry.dayOffset)"] = entry
+        }
+        defaults.set(try JSONEncoder.scoresAPI.encode(dict), forKey: ScoresStore.boardCacheKey)
+    }
+
+    private func cachedEntry(
+        league: League = .nfl,
+        dayOffset: Int,
+        status: GameStatus,
+        cachedAt: Date
+    ) -> ScoresStore.CachedScoreboard {
+        ScoresStore.CachedScoreboard(
+            response: ScoreboardResponse(
+                league: league,
+                updatedAt: cachedAt,
+                games: [makeGame(status: status, dayOffset: dayOffset)]
+            ),
+            dayOffset: dayOffset,
+            cachedAt: cachedAt
+        )
+    }
+
+    func testCachedBoardsHydrateOnLaunchBeforeNetwork() throws {
+        let defaults = makeIsolatedDefaults()
+        try writeCache([cachedEntry(dayOffset: 0, status: .live, cachedAt: Date())], defaults: defaults)
+
+        let throwing = ThrowingScoresService(error: URLError(.notConnectedToInternet))
+        let store = ScoresStore(service: throwing, userDefaults: defaults)
+
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: 0).count, 1)
+        XCTAssertNil(store.errorMessage)
+    }
+
+    func testLiveCacheExpiresBeforeFinalHistory() throws {
+        let defaults = makeIsolatedDefaults()
+        // Midday ET: safely inside one scoreboard day, even minus 1h.
+        let now = Date(timeIntervalSince1970: 1_742_822_400)
+        try writeCache([
+            cachedEntry(dayOffset: 0, status: .live, cachedAt: now.addingTimeInterval(-120)),
+            cachedEntry(dayOffset: -1, status: .final, cachedAt: now.addingTimeInterval(-3_600))
+        ], defaults: defaults)
+
+        let boards = ScoresStore.loadCachedBoards(from: defaults, now: now)
+
+        XCTAssertNil(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: 0)])
+        XCTAssertEqual(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: -1)]?.games.count, 1)
+        let liveTTL = ScoresStore.cacheTTL(
+            for: ScoreboardResponse(
+                league: .nfl,
+                updatedAt: now,
+                games: [makeGame(status: .live)]
+            ),
+            dayOffset: 0
+        )
+        let finalTTL = ScoresStore.cacheTTL(
+            for: ScoreboardResponse(
+                league: .nfl,
+                updatedAt: now,
+                games: [makeGame(status: .final)]
+            ),
+            dayOffset: -1
+        )
+        XCTAssertLessThan(liveTTL, finalTTL)
+    }
+
+    func testCachedFutureOffsetDoesNotLeakAcrossLeagues() throws {
+        let defaults = makeIsolatedDefaults()
+        try writeCache([cachedEntry(league: .nba, dayOffset: 10, status: .scheduled, cachedAt: Date())],
+                       defaults: defaults)
+
+        let throwing = ThrowingScoresService(error: URLError(.notConnectedToInternet))
+        let store = ScoresStore(service: throwing, userDefaults: defaults)
+
+        XCTAssertEqual(store.selectedLeague, .nfl)
+        XCTAssertFalse(store.availableDayOffsets.contains(10))
+    }
+
+    func testStaleScoresSurviveRefreshFailure() async throws {
+        let defaults = makeIsolatedDefaults()
+        let seed = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        await seed.refresh(league: .nfl, dayOffset: 0)
+        XCTAssertFalse(seed.games(for: .nfl, dayOffset: 0).isEmpty)
+
+        let failing = ThrowingScoresService(error: URLError(.notConnectedToInternet))
+        let store = ScoresStore(service: failing, userDefaults: defaults)
+        XCTAssertFalse(store.games(for: .nfl, dayOffset: 0).isEmpty)
+
+        await store.refreshCurrentLeague()
+
+        XCTAssertFalse(store.games(for: .nfl, dayOffset: 0).isEmpty)
     }
 
     private func waitUntil(
@@ -321,6 +435,28 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertFalse(statusText.contains("8"))
     }
 
+    func testFavoriteNamesRoundTripForStableIds() {
+        let defaults = makeIsolatedDefaults()
+        let store = FavoritesStore(userDefaults: defaults)
+
+        store.toggle(teamID: "5063403", name: "Yazmin Jauregui", in: .ufc)
+        XCTAssertEqual(store.favoriteName(for: "5063403", in: .ufc), "Yazmin Jauregui")
+
+        let reloaded = FavoritesStore(userDefaults: defaults)
+        XCTAssertEqual(reloaded.favoriteName(for: "5063403", in: .ufc), "Yazmin Jauregui")
+
+        reloaded.toggle(teamID: "5063403", in: .ufc)
+        XCTAssertNil(reloaded.favoriteName(for: "5063403", in: .ufc))
+    }
+
+    func testUFCFinalMockFightMarksWinner() {
+        let games = MockData.scoreboard(for: .ufc, dayOffset: -1).games
+
+        XCTAssertEqual(games.count, 1)
+        XCTAssertEqual(games.first?.homeTeam.winner, true)
+        XCTAssertEqual(games.first?.awayTeam.winner, false)
+    }
+
     func testFavoritesPersistenceUsesLeagueBuckets() {
         let defaults = makeIsolatedDefaults()
 
@@ -361,6 +497,21 @@ final class ScoreStoreTests: XCTestCase {
 
         XCTAssertEqual(games.count, 2)
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
+    }
+
+    func testDisplayedGamesBringsFavoriteUFCFightFirst() async {
+        let defaults = makeIsolatedDefaults()
+        let favorites = FavoritesStore(userDefaults: defaults)
+        favorites.toggle(teamID: "Gaethje", in: .ufc)
+
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        store.selectedLeague = .ufc
+        await store.refreshCurrentLeague()
+
+        let games = store.displayedGames(for: favorites.favorites(for: .ufc), dayOffset: 0)
+
+        XCTAssertEqual(games.count, 2)
+        XCTAssertTrue(games.first?.homeTeam.id == "Gaethje" || games.first?.awayTeam.id == "Gaethje")
     }
 
     func testActiveRefreshIntervalIsShortForLiveGames() {
@@ -713,6 +864,52 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertFalse(store.isLoading)
     }
 
+    func testSwipingBetweenFreshDaysSkipsRefetch() async {
+        let service = CountingScoresService()
+        await service.setResponses([
+            .nfl: [
+                0: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .final, dayOffset: 0)]
+                ),
+                -1: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .final, dayOffset: -1)]
+                )
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refresh(league: .nfl, dayOffset: 0, force: true)
+        await store.refresh(league: .nfl, dayOffset: -1, force: true)
+
+        store.selectedDayOffset = -1
+        try? await Task.sleep(for: .milliseconds(200))
+        store.selectedDayOffset = 0
+        try? await Task.sleep(for: .milliseconds(200))
+        await store.refresh(league: .nfl, dayOffset: -1)
+        await store.refresh(league: .nfl, dayOffset: 0)
+
+        let todayCount = await service.count(for: .nfl, dayOffset: 0)
+        let yesterdayCount = await service.count(for: .nfl, dayOffset: -1)
+        XCTAssertEqual(todayCount, 1)
+        XCTAssertEqual(yesterdayCount, 1)
+    }
+
+    func testForceRefreshBypassesFreshnessTTL() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refresh(league: .nfl, dayOffset: 0, force: true)
+        await store.refresh(league: .nfl, dayOffset: 0, force: true)
+        await store.refresh(league: .nfl, dayOffset: 0)
+
+        let todayCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(todayCount, 2)
+    }
+
     func testRefreshIgnoresCancellationError() async {
         let store = ScoresStore(
             service: ThrowingScoresService(error: ScoresServiceError.connectivity(URLError(.cancelled))),
@@ -744,6 +941,84 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(totalCount, 1)
         XCTAssertEqual(selectedDayCount, 1)
         XCTAssertEqual(store.selectedDayOffset, 0)
+    }
+
+    func testActivatingAfterVisibleRangeFetchDoesNotRefetchSelectedDay() async {
+        let service = CountingScoresService()
+        await service.setResponses([
+            .nfl: [
+                0: ScoreboardResponse(
+                    league: .nfl,
+                    updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+                    games: [makeGame(status: .scheduled, dayOffset: 0)]
+                )
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refreshVisibleRange()
+        let initialCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(initialCount, 1)
+
+        store.setActive(true)
+        try? await Task.sleep(for: .milliseconds(200))
+
+        let selectedDayCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(selectedDayCount, 1)
+        store.setActive(false)
+    }
+
+    func testActivatingDuringVisibleRangeFetchDoesNotRefetchSelectedDay() async {
+        let response = ScoreboardResponse(
+            league: .nfl,
+            updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
+            games: [makeGame(status: .scheduled, dayOffset: 0)]
+        )
+        let service = DelayedCountingService(response: response)
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        let visibleRangeTask = Task { await store.refreshVisibleRange() }
+
+        let startDeadline = ContinuousClock.now + .seconds(2)
+        var startedCalls = await service.selectedDayCalls
+        while startedCalls == 0 {
+            if ContinuousClock.now >= startDeadline {
+                XCTFail("Expected selected-day fetch to start")
+                visibleRangeTask.cancel()
+                return
+            }
+
+            await Task.yield()
+            startedCalls = await service.selectedDayCalls
+        }
+
+        store.setActive(true)
+        await visibleRangeTask.value
+        try? await Task.sleep(for: .milliseconds(300))
+
+        let selectedDayCalls = await service.selectedDayCalls
+        XCTAssertEqual(selectedDayCalls, 1)
+        store.setActive(false)
+    }
+
+    func testActivatingWithoutRecentFetchRefreshesImmediately() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        store.setActive(true)
+
+        let deadline = ContinuousClock.now + .milliseconds(500)
+        while await service.count(for: .nfl, dayOffset: 0) == 0 {
+            if ContinuousClock.now >= deadline {
+                XCTFail("Expected immediate refresh on activation")
+                store.setActive(false)
+                return
+            }
+
+            await Task.yield()
+        }
+
+        store.setActive(false)
     }
 
     func testChangingLeaguesFromNonDefaultDayDoesNotDoubleFetchDefaultDay() async {
