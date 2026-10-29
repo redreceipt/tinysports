@@ -147,7 +147,17 @@ lane :distribute_internal do
 
   groups = app.get_beta_groups.select { |g| g.matches_identifiers?([GROUP_NAME]) }
   UI.user_error!("Group not found: #{GROUP_NAME}") if groups.empty?
-  build.add_beta_groups(beta_groups: groups)
+  # App Store Connect can 404 a just-processed build for several minutes (seen on a new version train).
+  attempts = 0
+  begin
+    build.add_beta_groups(beta_groups: groups)
+  rescue Spaceship::UnexpectedResponse => e
+    attempts += 1
+    raise unless e.message.include?("does not exist") && attempts < 15
+    UI.message("Build #{version} (#{build.version}) not attachable yet (#{attempts}/15); retrying in 60s")
+    sleep 60
+    retry
+  end
   UI.message("Added build #{version} (#{build.version}) to #{GROUP_NAME}")
 end
 
