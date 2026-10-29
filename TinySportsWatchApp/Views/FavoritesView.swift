@@ -101,7 +101,7 @@ struct FavoritesView: View {
 
                 if favoritesStore.isFavorite(teamID: team.id, in: league) {
                     Image(systemName: "star.fill")
-                        .foregroundStyle(BrandPalette.favorite)
+                        .foregroundStyle(BrandPalette.accent)
                 }
             }
         }
