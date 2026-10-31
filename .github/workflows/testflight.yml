@@ -12,7 +12,6 @@ on:
       - "fastlane/**"
       - "Gemfile*"
       - "ci_scripts/**"
-      - ".github/workflows/testflight.yml"
   workflow_dispatch:
     inputs:
       promotion_check:
