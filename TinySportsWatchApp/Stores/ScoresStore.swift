@@ -8,6 +8,13 @@ final class ScoresStore: ObservableObject {
         let dayOffset: Int
     }
 
+    struct LiveGame: Identifiable {
+        let league: League
+        let game: GameSummary
+
+        var id: String { "\(league.rawValue):\(game.id)" }
+    }
+
     private static let defaultSelectedDayOffset = 0
     private static let defaultPreviousDayOffset = -1
     private static let defaultFutureDayOffsets = Array(1 ... 7)
@@ -46,6 +53,7 @@ final class ScoresStore: ObservableObject {
             }
         }
     }
+    @Published private(set) var showsLive: Bool
     @Published private(set) var boards: [ScoreboardKey: ScoreboardResponse] = [:]
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
@@ -77,9 +85,10 @@ final class ScoresStore: ObservableObject {
         let cachedAt: Date
     }
 
-    init(service: ScoresFetching, userDefaults: UserDefaults = .standard) {
+    init(service: ScoresFetching, userDefaults: UserDefaults = .standard, showsLive: Bool = false) {
         self.service = service
         self.userDefaults = userDefaults
+        self.showsLive = showsLive
         selectedLeague = Self.loadSelectedLeague(userDefaults: userDefaults)
         hydrateFromCache()
     }
@@ -209,12 +218,44 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    func showLive() {
+        showsLive = true
+
+        Task {
+            await refreshLive()
+            restartActiveRefreshLoopAfterSelectionChange()
+        }
+    }
+
+    func show(_ league: League) {
+        showsLive = false
+
+        // A new league refreshes through selectedLeague.didSet.
+        guard league == selectedLeague else {
+            selectedLeague = league
+            return
+        }
+
+        Task {
+            await refreshVisibleRange(showSpinnerForSelectedDay: true)
+            restartActiveRefreshLoopAfterSelectionChange()
+        }
+    }
+
     func refreshCurrentLeague() async {
+        if showsLive {
+            return await refreshLive()
+        }
+
         let needsSpinner = games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty
         await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner, force: true)
     }
 
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
+        if showsLive {
+            return await refreshLive()
+        }
+
         let selectedLeague = selectedLeague
         let selectedDayOffset = selectedDayOffset
 
@@ -251,6 +292,20 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    // Yesterday catches games still live past midnight Eastern. Unforced, so each
+    // board's RefreshPolicy TTL keeps leagues without live games off the network.
+    private func refreshLive() async {
+        await withTaskGroup(of: Void.self) { group in
+            for league in League.allCases {
+                for dayOffset in [Self.defaultPreviousDayOffset, Self.defaultSelectedDayOffset] {
+                    group.addTask { [weak self] in
+                        await self?.refresh(league: league, dayOffset: dayOffset)
+                    }
+                }
+            }
+        }
+    }
+
     private func hasFreshSelectedDayFetch() -> Bool {
         let key = ScoreboardKey(league: selectedLeague, dayOffset: selectedDayOffset)
         if inFlightRefreshes.contains(key) {
@@ -265,6 +320,10 @@ final class ScoresStore: ObservableObject {
 
         // ponytail: per-day TTL reuses RefreshPolicy tiers so swiping between
         // just-loaded days skips the network; force paths bypass it.
+        if !force, inFlightRefreshes.contains(key) {
+            return
+        }
+
         if !force, let loadedAt = fetchedAt[key] {
             let ttl = TimeInterval(RefreshPolicy.interval(
                 for: games(for: league, dayOffset: dayOffset),
@@ -325,7 +384,11 @@ final class ScoresStore: ObservableObject {
     }
 
     func activeRefreshIntervalSeconds(referenceDate: Date = Date()) -> Int {
-        Self.activeRefreshIntervalSeconds(
+        if showsLive {
+            return RefreshPolicy.liveIntervalSeconds
+        }
+
+        return Self.activeRefreshIntervalSeconds(
             for: games(for: selectedLeague, dayOffset: selectedDayOffset),
             dayOffset: selectedDayOffset,
             referenceDate: referenceDate
@@ -351,6 +414,31 @@ final class ScoresStore: ObservableObject {
         return currentGames.filter(isFavorite)
             + otherGames.filter { $0.status == .live }
             + otherGames.filter { $0.status != .live }
+    }
+
+    var hasLoadedLive: Bool {
+        League.allCases.allSatisfy {
+            boards[ScoreboardKey(league: $0, dayOffset: Self.defaultSelectedDayOffset)] != nil
+        }
+    }
+
+    func liveGames(for favorites: [League: Set<String>]) -> [LiveGame] {
+        var seenIDs: Set<String> = []
+        let liveGames = League.allCases.flatMap { league in
+            [Self.defaultPreviousDayOffset, Self.defaultSelectedDayOffset]
+                .flatMap { games(for: league, dayOffset: $0) }
+                .filter { $0.status == .live }
+                .map { LiveGame(league: league, game: $0) }
+        }
+        .filter { seenIDs.insert($0.id).inserted }
+        .sorted { $0.game.startTime < $1.game.startTime }
+
+        let isFavorite = { (liveGame: LiveGame) in
+            let favorites = favorites[liveGame.league] ?? []
+            return favorites.contains(liveGame.game.homeTeam.id) || favorites.contains(liveGame.game.awayTeam.id)
+        }
+
+        return liveGames.filter(isFavorite) + liveGames.filter { !isFavorite($0) }
     }
 
     func title(for dayOffset: Int) -> String {
