@@ -8,6 +8,69 @@ struct ScoreboardView: View {
     @State private var selectedDayOffset = 0
 
     var body: some View {
+        Group {
+            if scoresStore.showsLive {
+                liveContent
+            } else {
+                dayPager
+            }
+        }
+        .navigationTitle(scoresStore.showsLive ? "Live" : scoresStore.title(for: scoresStore.selectedDayOffset))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink {
+                    ScoreboardMenuView(scoresStore: scoresStore)
+                } label: {
+                    Image(systemName: "line.3.horizontal")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var liveContent: some View {
+        let liveGames = scoresStore.liveGames(for: favoritesStore.selections)
+
+        if !liveGames.isEmpty {
+            List(liveGames) { liveGame in
+                NavigationLink {
+                    GameDetailView(game: liveGame.game, league: liveGame.league)
+                } label: {
+                    GameRowView(
+                        game: liveGame.game,
+                        league: liveGame.league,
+                        favoritesStore: favoritesStore,
+                        highlighted: isFavorite(
+                            liveGame.game, favorites: favoritesStore.favorites(for: liveGame.league)
+                        ),
+                        showsLeague: true
+                    )
+                }
+            }
+        } else if let errorMessage = scoresStore.errorMessage {
+            ContentUnavailableView {
+                Label("Scores Unavailable", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Try Again") {
+                    Task {
+                        await scoresStore.refreshCurrentLeague()
+                    }
+                }
+            }
+        } else if !scoresStore.hasLoadedLive {
+            ProgressView("Loading scores")
+        } else {
+            Text("No live games")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var dayPager: some View {
         TabView(selection: $selectedDayOffset) {
             ForEach(scoresStore.availableDayOffsets, id: \.self) { dayOffset in
                 dayContent(for: dayOffset)
@@ -27,17 +90,6 @@ struct ScoreboardView: View {
         }
         .onChange(of: scoresStore.selectedDayOffset, initial: true) { _, dayOffset in
             selectedDayOffset = dayOffset
-        }
-        .navigationTitle(scoresStore.title(for: scoresStore.selectedDayOffset))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink {
-                    ScoreboardMenuView(scoresStore: scoresStore)
-                } label: {
-                    Image(systemName: "line.3.horizontal")
-                }
-            }
         }
     }
 
@@ -104,6 +156,7 @@ private struct GameRowView: View {
     let league: League
     @ObservedObject var favoritesStore: FavoritesStore
     let highlighted: Bool
+    var showsLeague = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -120,6 +173,12 @@ private struct GameRowView: View {
                     Image(systemName: "star.fill")
                         .font(.caption2)
                         .foregroundStyle(BrandPalette.accent)
+                }
+
+                if showsLeague {
+                    Text(league.title)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 0)
@@ -202,12 +261,17 @@ private struct ScoreboardMenuView: View {
     var body: some View {
         List {
             Section("League") {
+                menuRow(title: "Live", isSelected: scoresStore.showsLive) {
+                    scoresStore.showLive()
+                    dismiss()
+                }
+
                 ForEach(League.allCases) { league in
                     menuRow(
                         title: league.title,
-                        isSelected: scoresStore.selectedLeague == league
+                        isSelected: !scoresStore.showsLive && scoresStore.selectedLeague == league
                     ) {
-                        scoresStore.selectedLeague = league
+                        scoresStore.show(league)
                         dismiss()
                     }
                 }

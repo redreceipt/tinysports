@@ -523,6 +523,54 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
+    func testLiveGamesCollectAllLeaguesWithFavoritesFirst() async {
+        let favoriteLive = GameSummary(
+            id: "mlb-live", status: .live, startTime: Date(timeIntervalSince1970: 3), displayClock: "Top 5th",
+            homeTeam: TeamScore(id: "LAD", name: "Los Angeles Dodgers", abbreviation: "LAD", score: 1),
+            awayTeam: TeamScore(id: "SF", name: "San Francisco Giants", abbreviation: "SF", score: 0)
+        )
+        let board = { (league: League, games: [GameSummary]) in
+            ScoreboardResponse(league: league, updatedAt: Date(), games: games)
+        }
+        let service = StubScoresService(responses: [
+            .nfl: [0: board(.nfl, [
+                makeGame(id: "nfl-live", status: .live, startTime: Date(timeIntervalSince1970: 2)),
+                makeGame(id: "nfl-final", status: .final, startTime: Date(timeIntervalSince1970: 0))
+            ])],
+            // Started yesterday Eastern, still live after midnight.
+            .nba: [-1: board(.nba, [
+                makeGame(id: "nba-live", status: .live, startTime: Date(timeIntervalSince1970: 1))
+            ])],
+            .mlb: [0: board(.mlb, [favoriteLive])]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+
+        await store.refreshVisibleRange()
+
+        XCTAssertTrue(store.hasLoadedLive)
+        XCTAssertEqual(
+            store.liveGames(for: [.mlb: ["LAD"]]).map(\.id),
+            ["mlb:mlb-live", "nba:nba-live", "nfl:nfl-live"]
+        )
+    }
+
+    func testLiveRefreshFetchesTodayAndYesterdayOncePerLeague() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+
+        await store.refreshVisibleRange()
+        store.setActive(true)
+        try? await Task.sleep(for: .milliseconds(300))
+        store.setActive(false)
+
+        for league in League.allCases {
+            let todayCount = await service.count(for: league, dayOffset: 0)
+            let yesterdayCount = await service.count(for: league, dayOffset: -1)
+            let totalCount = await service.totalCount(for: league)
+            XCTAssertEqual([todayCount, yesterdayCount, totalCount], [1, 1, 2], league.title)
+        }
+    }
+
     func testDisplayedGamesBringsFavoriteUFCFightFirst() async {
         let defaults = makeIsolatedDefaults()
         let favorites = FavoritesStore(userDefaults: defaults)
