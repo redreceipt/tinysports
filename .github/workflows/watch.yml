@@ -1,0 +1,37 @@
+name: Watch CI
+
+# macOS minutes cost ~10x Linux; only run when the watch app can change.
+on:
+  pull_request:
+    paths:
+      - "TinySports*/**"
+      - "Config/**"
+      - "project.yml"
+      - ".swiftlint.yml"
+      - ".github/workflows/watch.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swiftlint:
+    runs-on: ubuntu-latest
+    container: ghcr.io/realm/swiftlint:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftlint --strict
+
+  watchos-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          simulator_id="$(xcrun simctl list devices available --json | ruby -rjson -e 'devices = JSON.parse(STDIN.read).fetch("devices").values.flatten; device = devices.find { |candidate| candidate["isAvailable"] && candidate["name"].start_with?("Apple Watch") }; abort("No available Apple Watch simulator") unless device; print device["udid"]')"
+          echo "id=${simulator_id}" >> "$GITHUB_OUTPUT"
+      - name: Run watchOS unit tests
+        run: xcodebuild test -scheme "TinySports Watch Tests" -destination "platform=watchOS Simulator,id=${{ steps.simulator.outputs.id }}"
