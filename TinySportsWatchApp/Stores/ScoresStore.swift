@@ -342,19 +342,15 @@ final class ScoresStore: ObservableObject {
 
     func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
         let currentGames = games(for: selectedLeague, dayOffset: dayOffset)
-
-        let (favoriteGames, remainingGames) = currentGames.reduce(
-            into: ([GameSummary](), [GameSummary]())
-        ) { partialResult, game in
-
-            if favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id) {
-                partialResult.0.append(game)
-            } else {
-                partialResult.1.append(game)
-            }
+        let isFavorite = { (game: GameSummary) in
+            favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
         }
+        let otherGames = currentGames.filter { !isFavorite($0) }
 
-        return favoriteGames + remainingGames
+        // Favorites, then live, then everything else; each group keeps start-time order.
+        return currentGames.filter(isFavorite)
+            + otherGames.filter { $0.status == .live }
+            + otherGames.filter { $0.status != .live }
     }
 
     func title(for dayOffset: Int) -> String {

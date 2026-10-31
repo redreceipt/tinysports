@@ -499,6 +499,30 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(games.first?.awayTeam.id, "BUF")
     }
 
+    func testDisplayedGamesOrdersFavoritesThenLiveThenRest() async {
+        let games = [
+            makeGame(id: "early-final", status: .final, startTime: Date(timeIntervalSince1970: 1)),
+            makeGame(id: "live", status: .live, startTime: Date(timeIntervalSince1970: 2)),
+            makeGame(id: "late-scheduled", status: .scheduled, startTime: Date(timeIntervalSince1970: 3)),
+            GameSummary(
+                id: "favorite-scheduled", status: .scheduled, startTime: Date(timeIntervalSince1970: 4),
+                displayClock: "",
+                homeTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 0),
+                awayTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 0)
+            )
+        ]
+        let service = StubScoresService(responses: [
+            .nfl: [0: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: games)]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        await store.refreshCurrentLeague()
+
+        XCTAssertEqual(
+            store.displayedGames(for: ["BUF"], dayOffset: 0).map(\.id),
+            ["favorite-scheduled", "live", "early-final", "late-scheduled"]
+        )
+    }
+
     func testDisplayedGamesBringsFavoriteUFCFightFirst() async {
         let defaults = makeIsolatedDefaults()
         let favorites = FavoritesStore(userDefaults: defaults)
