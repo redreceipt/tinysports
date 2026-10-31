@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - main
+    # Skip API/site/docs-only merges; each build is the priciest macOS job.
+    paths:
+      - "TinySports*/**"
+      - "Config/**"
+      - "project.yml"
+      - "fastlane/**"
+      - "Gemfile*"
+      - "ci_scripts/**"
+      - ".github/workflows/testflight.yml"
   workflow_dispatch:
     inputs:
       promotion_check:

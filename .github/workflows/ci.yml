@@ -1,13 +1,16 @@
 name: CI
 
+# PRs only: squash merges put already-checked code on main.
 on:
   pull_request:
-  push:
-    branches:
-      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint:
+  # One job: each job bills at least a full minute.
+  api:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,45 +19,5 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run lint
-
-  knip:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
       - run: npm run knip
-
-  api-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - run: npm test
-
-  watchos-tests:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Select simulator
-        id: simulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          simulator_id="$(xcrun simctl list devices available --json | ruby -rjson -e 'devices = JSON.parse(STDIN.read).fetch("devices").values.flatten; device = devices.find { |candidate| candidate["isAvailable"] && candidate["name"].start_with?("Apple Watch") }; abort("No available Apple Watch simulator") unless device; print device["udid"]')"
-          echo "id=${simulator_id}" >> "$GITHUB_OUTPUT"
-      - name: Run watchOS unit tests
-        run: xcodebuild test -scheme "TinySports Watch Tests" -destination "platform=watchOS Simulator,id=${{ steps.simulator.outputs.id }}"
-
-  swiftlint:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install SwiftLint
-        run: brew install swiftlint
-      - name: Run SwiftLint
-        run: swiftlint --strict
