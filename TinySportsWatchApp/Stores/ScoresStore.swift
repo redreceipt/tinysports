@@ -424,14 +424,18 @@ final class ScoresStore: ObservableObject {
 
     func liveGames(for favorites: [League: Set<String>]) -> [LiveGame] {
         var seenIDs: Set<String> = []
-        let liveGames = League.allCases.flatMap { league in
-            [Self.defaultPreviousDayOffset, Self.defaultSelectedDayOffset]
-                .flatMap { games(for: league, dayOffset: $0) }
-                .filter { $0.status == .live }
-                .map { LiveGame(league: league, game: $0) }
+        var liveGames: [LiveGame] = []
+        for league in League.allCases {
+            for dayOffset in [Self.defaultPreviousDayOffset, Self.defaultSelectedDayOffset] {
+                for game in games(for: league, dayOffset: dayOffset) where game.status == .live {
+                    let liveGame = LiveGame(league: league, game: game)
+                    if seenIDs.insert(liveGame.id).inserted {
+                        liveGames.append(liveGame)
+                    }
+                }
+            }
         }
-        .filter { seenIDs.insert($0.id).inserted }
-        .sorted { $0.game.startTime < $1.game.startTime }
+        liveGames.sort { $0.game.startTime < $1.game.startTime }
 
         let isFavorite = { (liveGame: LiveGame) in
             let favorites = favorites[liveGame.league] ?? []
