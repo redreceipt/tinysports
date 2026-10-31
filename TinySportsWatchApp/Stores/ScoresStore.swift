@@ -409,11 +409,15 @@ final class ScoresStore: ObservableObject {
             favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
         }
         let otherGames = currentGames.filter { !isFavorite($0) }
+        let liveGames = otherGames.filter { $0.status == .live }.sorted(by: Self.isMoreExciting)
 
-        // Favorites, then live, then everything else; each group keeps start-time order.
-        return currentGames.filter(isFavorite)
-            + otherGames.filter { $0.status == .live }
-            + otherGames.filter { $0.status != .live }
+        // Favorites, then live (most exciting first), then everything else in start-time order.
+        return currentGames.filter(isFavorite) + liveGames + otherGames.filter { $0.status != .live }
+    }
+
+    static func isMoreExciting(_ game: GameSummary, than other: GameSummary) -> Bool {
+        let (excitement, otherExcitement) = (game.excitement ?? -1, other.excitement ?? -1)
+        return excitement != otherExcitement ? excitement > otherExcitement : game.startTime < other.startTime
     }
 
     var hasLoadedLive: Bool {
@@ -435,7 +439,7 @@ final class ScoresStore: ObservableObject {
                 }
             }
         }
-        liveGames.sort { $0.game.startTime < $1.game.startTime }
+        liveGames.sort { Self.isMoreExciting($0.game, than: $1.game) }
 
         let isFavorite = { (liveGame: LiveGame) in
             let favorites = favorites[liveGame.league] ?? []

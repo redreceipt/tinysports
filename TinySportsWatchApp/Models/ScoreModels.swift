@@ -102,6 +102,8 @@ struct GameSummary: Codable, Hashable, Identifiable {
     // swiftlint:disable:next implicit_optional_initialization
     var startTimeConfirmed: Bool? = nil
     var details: GameDetails?
+    // Live games only; higher is more exciting. Older API responses omit it.
+    var excitement: Double?
 
     var statusText: String {
         switch status {

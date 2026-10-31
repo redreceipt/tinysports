@@ -19,6 +19,8 @@ const TEAM_URLS = {
 };
 
 const DAY_MS = 86400000;
+// Predictors only boost excitement, so a slow one must not hold up scores.
+const PREDICTOR_TIMEOUT_MS = 1500;
 const MAX_RANGE_DAYS = 31;
 
 function parseDateString(value) {
@@ -170,7 +172,7 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
   }
 
   if (requestedDate != null) {
-    return fetchDateOrRange(baseURL, requestedDate, fetchImpl);
+    return withLivePredictors(league, await fetchDateOrRange(baseURL, requestedDate, fetchImpl), fetchImpl);
   }
 
   const primaryScoreboard = await fetchScoreboardURL(baseURL, undefined, fetchImpl);
@@ -184,7 +186,35 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
       .map((result) => result.value)
   ];
 
-  return mergeScoreboards(scoreboards);
+  return withLivePredictors(league, mergeScoreboards(scoreboards), fetchImpl);
+}
+
+// Pregame win probability and matchup quality for live games, keyed by event id.
+async function withLivePredictors(league, scoreboard, fetchImpl) {
+  const liveIDs = (scoreboard?.events ?? [])
+    .filter((event) => event?.status?.type?.state === "in")
+    .map((event) => event.id);
+
+  if (league === "ufc" || liveIDs.length === 0) {
+    return scoreboard;
+  }
+
+  const [, sport, leaguePath] = new URL(FEED_URLS[league]).pathname.match(/sports\/([^/]+)\/([^/]+)\//);
+  const results = await Promise.allSettled(liveIDs.map(async (id) => {
+    const url = new URL(
+      `https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${leaguePath}/events/${id}/competitions/${id}/predictor`
+    );
+    const response = await fetchImpl(url, {
+      headers: { "user-agent": "tinysports-score-proxy" },
+      signal: AbortSignal.timeout(PREDICTOR_TIMEOUT_MS)
+    });
+    return response.ok ? [id, await response.json()] : null;
+  }));
+
+  return {
+    ...scoreboard,
+    predictors: Object.fromEntries(results.map((result) => result.value).filter(Boolean))
+  };
 }
 
 export async function fetchLeagueTeams(league, fetchImpl = fetch) {
