@@ -18,18 +18,32 @@ struct GameDetailView: View {
                 }
             }
 
-            if details.situation != nil || details.lastPlay != nil {
+            if game.status == .live,
+               details.situation != nil || details.lastPlay != nil || details.homeWinProbability != nil {
                 Section("Now") {
                     VStack(alignment: .leading, spacing: 4) {
                         if let situation = details.situation {
                             Text(situation)
                                 .font(.footnote.weight(.semibold))
+                                .foregroundStyle(details.redZone == true ? BrandPalette.live : .primary)
                         }
 
                         if let lastPlay = details.lastPlay {
                             Text(lastPlay)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                        }
+
+                        if let drive = details.drive {
+                            Text("Drive: \(drive)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if let winChance {
+                            Text(winChance)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(BrandPalette.accent)
                         }
                     }
                 }
@@ -64,6 +78,12 @@ struct GameDetailView: View {
         }
         .navigationTitle(league.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var winChance: String? {
+        guard let home = details.homeWinProbability else { return nil }
+        let (team, chance) = home >= 0.5 ? (game.homeTeam, home) : (game.awayTeam, 1 - home)
+        return "\(team.abbreviation) \(Int((chance * 100).rounded()))% to win"
     }
 
     private var leadersTitle: String {

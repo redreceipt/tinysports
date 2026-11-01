@@ -87,6 +87,11 @@ struct GameDetails: Codable, Hashable {
     var odds: String?
     var situation: String?
     var lastPlay: String?
+    // Football only: abbreviation of the team with the ball, matching TeamScore.id.
+    var possession: String?
+    var redZone: Bool?
+    var drive: String?
+    var homeWinProbability: Double?
     var headline: String?
     var leaders: [GameLeader]?
 }

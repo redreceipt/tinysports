@@ -183,6 +183,14 @@ private struct GameRowView: View {
 
                 Spacer(minLength: 0)
 
+                if game.status == .scheduled,
+                   let network = game.details?.broadcast?.components(separatedBy: ", ").first {
+                    Text(network)
+                        .font(.footnote.width(.condensed))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
                 if game.status == .live, let excitement = game.excitement {
                     // ~5 is a tight finish or late upset; blowouts score ~0 and show empty bars.
                     Image(systemName: "cellularbars", variableValue: min(excitement / 5, 1))
@@ -243,11 +251,24 @@ private struct GameRowView: View {
         // Only a final result dims the loser; live games stay full-bright like a scoreboard.
         let lost = game.status == .final && team.score < opponent.score
 
-        return HStack(spacing: 8) {
+        return HStack(spacing: 4) {
+            if let rank = team.rank {
+                Text("\(rank)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
             Text(team.abbreviation)
                 .font(.headline.weight(.bold).width(.condensed))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+
+            if game.status == .live, game.details?.possession == team.id {
+                Image(systemName: "football.fill")
+                    .font(.caption2)
+                    .foregroundStyle(game.details?.redZone == true ? BrandPalette.live : .secondary)
+                    .accessibilityLabel(game.details?.redZone == true ? "Has the ball in the red zone" : "Has the ball")
+            }
 
             Spacer()
 

@@ -235,6 +235,23 @@ test("normalizeScoreboard adds game detail fields", () => {
   assert.equal(mlb.details.situation, "2-1, 1 out · On 1st, 3rd");
   assert.equal(mlb.details.lastPlay, "Single to left.");
 
+  const nba = normalizeScoreboard({
+    events: [{
+      id: "nba",
+      status: { type: { state: "in" } },
+      competitions: [{
+        situation: { lastPlay: { text: "Tyrese Maxey misses shot", team: { id: "20" } } },
+        competitors: [
+          { id: "30", homeAway: "home", team: { abbreviation: "CHA" } },
+          { id: "20", homeAway: "away", team: { abbreviation: "PHI" } }
+        ]
+      }]
+    }]
+  }, "nba").games[0];
+
+  assert.equal(nba.details.lastPlay, "PHI · Tyrese Maxey misses shot");
+  assert.equal(nba.details.possession, null);
+
   const nfl = normalizeScoreboard({
     events: [{
       id: "nfl",
@@ -266,6 +283,37 @@ test("normalizeScoreboard adds game detail fields", () => {
   assert.equal(fight.details.event, "UFC 333");
   assert.equal(fight.details.result, "KO/TKO · R2 4:54");
   assert.equal(fight.awayTeam.record, "29-4-0");
+});
+
+test("normalizeScoreboard reports possession, drive, and win probability for live football", () => {
+  const game = (lastPlay, situation) => normalizeScoreboard({
+    events: [{
+      id: "cfb",
+      status: { type: { state: "in" } },
+      competitions: [{
+        situation: { downDistanceText: "4th & 20 at OKST 21", possession: "66", isRedZone: false, lastPlay, ...situation },
+        competitors: [
+          { id: "66", homeAway: "home", team: { abbreviation: "ISU" }, score: "21" },
+          { id: "197", homeAway: "away", team: { abbreviation: "OKST" }, score: "21" }
+        ]
+      }]
+    }]
+  }, "cfb").games[0].details;
+
+  const details = game({
+    text: "Pass incomplete",
+    team: { id: "66" },
+    drive: { description: "6 plays, 45 yards, 2:31" },
+    probability: { homeWinPercentage: 0.62 }
+  });
+
+  assert.deepEqual(
+    [details.situation, details.lastPlay, details.possession, details.redZone, details.drive, details.homeWinProbability],
+    ["ISU ball · 4th & 20 at OKST 21", "Pass incomplete", "ISU", false, "6 plays, 45 yards, 2:31", 0.62]
+  );
+
+  const kickoff = game({ text: "Kickoff", drive: { description: "0 plays, 0 yards, 0:00" } }, { isRedZone: true });
+  assert.deepEqual([kickoff.lastPlay, kickoff.drive, kickoff.redZone], ["Kickoff", null, true]);
 });
 
 test("normalizeScoreboard preserves indeterminate UFC outcomes as null", () => {
