@@ -17,6 +17,16 @@ const SPORTS = {
 
 // Overtime and the final seconds floor here instead of dividing by zero.
 const MIN_GAME_LEFT = 0.01;
+// Win probabilities clamp to 0.1%-99.9% so log-odds stay finite.
+const MAX_LOG_ODDS = Math.log(0.999 / 0.001);
+
+function clampLogOdds(value) {
+  return Math.min(Math.max(value, -MAX_LOG_ODDS), MAX_LOG_ODDS);
+}
+
+function logit(probability) {
+  return clampLogOdds(Math.log(probability / (1 - probability)));
+}
 
 function clockSeconds(clock) {
   const [minutes, seconds] = String(clock ?? "").split(":").map(Number);
@@ -46,18 +56,23 @@ export function liveExcitement({ league, status, homeScore, awayScore, probabili
 
   const left = gameLeft(sport, league, status, probability?.secondsLeft);
   const espnWinProbability = probability?.homeWinPercentage;
-  // Logistic approximation of the normal quantile: z = logit(p) / 1.702.
-  const clamped = Math.min(Math.max(espnWinProbability ?? 0.5, 0.001), 0.999);
-  const z = espnWinProbability != null
-    ? Math.log(clamped / (1 - clamped)) / 1.702
-    : (homeScore - awayScore) / (sport.margin * Math.sqrt(left));
-  const homeWinProbability = espnWinProbability != null ? clamped : 1 / (1 + Math.exp(-1.702 * z));
+  const pregame = predictor?.homeWinProbability;
+  // Work in log-odds; z = logit(p) / 1.702 is the logistic approximation of the normal quantile.
+  // Without ESPN's number, the pregame edge still applies to the time left, plus the current margin.
+  const homeLogOdds = espnWinProbability != null
+    ? logit(espnWinProbability)
+    : clampLogOdds(
+      1.702 * (homeScore - awayScore) / (sport.margin * Math.sqrt(left))
+        + (pregame == null ? 0 : logit(pregame) * Math.sqrt(left))
+    );
+  const z = homeLogOdds / 1.702;
   const swing = Math.exp(-z * z / 2) / Math.sqrt(left);
 
-  const pregame = predictor?.homeWinProbability;
+  // Log-odds gained by the pregame underdog: a 17% dog now at 54% (+1.7) counts far
+  // more than a 45% dog now at 54% (+0.4).
   const upset = pregame == null
     ? 0
-    : Math.max(0, pregame < 0.5 ? homeWinProbability - pregame : pregame - homeWinProbability);
+    : Math.max(0, pregame < 0.5 ? homeLogOdds - logit(pregame) : logit(pregame) - homeLogOdds);
   const quality = predictor?.matchupQuality ?? 50;
 
   return Math.round(swing * (1 + upset) * (1 + quality / 200) * 100) / 100;

@@ -24,6 +24,27 @@ test("underdogs outperforming their pregame odds get a boost", () => {
   assert.ok(upset > expected, `${upset} > ${expected}`);
 });
 
+test("a big underdog leading counts as a big upset (USC over #2 OSU, Oct 31)", () => {
+  const state = { league: "cfb", status: { period: 2 }, probability: { homeWinPercentage: 0.5392, secondsLeft: 2376 } };
+  const upset = liveExcitement({ ...state, predictor: { homeWinProbability: 0.1728, matchupQuality: 94 } });
+  const evenMatchup = liveExcitement({ ...state, predictor: { homeWinProbability: 0.5, matchupQuality: 94 } });
+
+  assert.ok(upset >= 2.5 * evenMatchup, `${upset} >= 2.5 * ${evenMatchup}`);
+});
+
+test("without ESPN win probability, a favorite leading is not an upset (#1 MIA up 7 at UNC, Oct 31)", () => {
+  const favoriteLeading = liveExcitement({
+    league: "cfb", status: { period: 2, displayClock: "7:41" }, homeScore: 7, awayScore: 14,
+    predictor: { homeWinProbability: 0.1014, matchupQuality: 50 }
+  });
+  const sameGameNoUpsetTerm = liveExcitement({
+    league: "cfb", status: { period: 2, displayClock: "7:41" }, homeScore: 7, awayScore: 14,
+    predictor: { homeWinProbability: 0.5, matchupQuality: 50 }
+  });
+
+  assert.ok(favoriteLeading < sameGameNoUpsetTerm, `${favoriteLeading} < ${sameGameNoUpsetTerm}`);
+});
+
 test("better matchups rank higher at the same game state", () => {
   const base = { league: "nba", status: fourthQuarter("5:00"), probability: { homeWinPercentage: 0.6 } };
 
