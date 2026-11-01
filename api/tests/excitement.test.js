@@ -16,6 +16,33 @@ test("close late games beat close early games and late blowouts", () => {
   assert.ok(closeEarly > blowoutLate, `${closeEarly} > ${blowoutLate}`);
 });
 
+test("ESPN's secondsLeft: 0 falls back to the game clock", () => {
+  // ESPN's lastPlay probability reports secondsLeft: 0 for live NFL games. That 0
+  // is not a real clock; it must score exactly like a probability with no clock.
+  const withZero = liveExcitement({ league: "nfl", status: fourthQuarter("2:00"), probability: { homeWinPercentage: 0.5, secondsLeft: 0 } });
+  const without = liveExcitement({ league: "nfl", status: fourthQuarter("2:00"), probability: { homeWinPercentage: 0.5 } });
+
+  assert.equal(withZero, without);
+});
+
+test("a late one-score upset beats a scoreless first quarter (TEN at CIN over LAC at LAR, Nov 1)", () => {
+  // Live ESPN payloads from the screenshot: TEN 36 at CIN 29 with 3:46 left in the
+  // 4th (CIN was an 86% pregame favorite), LAC at LAR scoreless with 13:52 left in
+  // the 1st. Both probabilities arrive with secondsLeft: 0.
+  const lateUpset = liveExcitement({
+    league: "nfl", status: fourthQuarter("3:46"), homeScore: 29, awayScore: 36,
+    probability: { homeWinPercentage: 0.2455, secondsLeft: 0 },
+    predictor: { homeWinProbability: 0.8607, matchupQuality: 46.5 }
+  });
+  const earlyScoreless = liveExcitement({
+    league: "nfl", status: { period: 1, displayClock: "13:52" }, homeScore: 0, awayScore: 0,
+    probability: { homeWinPercentage: 0.6946, secondsLeft: 0 },
+    predictor: { homeWinProbability: 0.7444, matchupQuality: 61.4 }
+  });
+
+  assert.ok(lateUpset > 5 * earlyScoreless, `${lateUpset} > 5 * ${earlyScoreless}`);
+});
+
 test("underdogs outperforming their pregame odds get a boost", () => {
   const base = { league: "cfb", status: fourthQuarter("7:00"), probability: { homeWinPercentage: 0.4 } };
   const expected = liveExcitement({ ...base, predictor: { homeWinProbability: 0.4, matchupQuality: 50 } });
