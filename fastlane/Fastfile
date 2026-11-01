@@ -8,6 +8,8 @@
 #   fastlane promote [app_version:X] [build_number:Y]
 #                               Submit the current TestFlight build for App
 #                               Review with automatic release after approval.
+#                               Cancels a same-version submission still waiting
+#                               for or in review and submits this build instead.
 #                               No rebuild or re-upload; fills missing en-US release notes.
 #
 # Auth is an App Store Connect API key (Admin): ASC_KEY_ID, ASC_ISSUER_ID
@@ -175,9 +177,9 @@ lane :promote do |options|
   app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
   UI.user_error!("App not found: #{BUNDLE_ID}. Check the bundle ID and API key team.") if app.nil?
 
-  # A review already in flight must finish before anything changes.
-  in_review = app.get_in_review_app_store_version(platform: ASC_PLATFORM)
-  UI.user_error!("Version #{in_review.version_string} is already in review. Wait for the outcome before promoting another build.") unless in_review.nil?
+  # A submission waiting for or in review gets replaced below; an approved one must release first.
+  in_flight = app.get_in_progress_review_submission(platform: ASC_PLATFORM, includes: "appStoreVersionForReview")
+  in_flight_version = in_flight&.app_store_version_for_review
   pending = app.get_pending_release_app_store_version(platform: ASC_PLATFORM)
   UI.user_error!("Version #{pending.version_string} is approved and pending release. Release it before promoting another build.") unless pending.nil?
 
@@ -197,9 +199,14 @@ lane :promote do |options|
   selection = select_promote_build(builds, pinned_version: pinned_version, pinned_build: pinned_build)
   UI.message("Selected TestFlight build #{selection[:version]} (#{selection[:build_number]}) for review")
 
-  # Fail before submission when the store version cannot accept this build.
+  # Fail before cancelling or submitting anything when the store version cannot accept this build.
+  links_only = options[:links_only].to_s == "true"
+  replacing = !in_flight.nil? && !links_only && in_flight_version&.version_string == selection[:version]
+  if in_flight && !replacing
+    UI.user_error!("Version #{in_flight_version&.version_string} is #{in_flight.state}. Only a build of that version can replace it; wait for its review or pin app_version/build_number.")
+  end
   edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
-  if edit && !EDITABLE_STATES.include?(edit.app_version_state)
+  if edit && !EDITABLE_STATES.include?(edit.app_version_state) && !replacing
     UI.user_error!("Version #{edit.version_string} is #{edit.app_version_state}; wait for its review/release before promoting.")
   end
   if edit && edit.version_string != selection[:version]
@@ -209,15 +216,22 @@ lane :promote do |options|
   if picked && picked.build_beta_detail && picked.missing_export_compliance?
     UI.user_error!("Build #{selection[:version]} (#{selection[:build_number]}) is missing export compliance information. Set it in TestFlight, then retry.")
   end
+  if replacing
+    reviewed = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: in_flight_version.id, includes: "build")
+    if reviewed.build&.id == picked&.id
+      UI.user_error!("Build #{selection[:version]} (#{selection[:build_number]}) is already #{in_flight.state}. Nothing to replace.")
+    end
+  end
+  replace_note = replacing ? " Would cancel the #{in_flight.state} submission for #{selection[:version]} first." : ""
 
   if dry_run
-    result = "Preflight: #{BUNDLE_ID} / #{selection[:version]} (#{selection[:build_number]}) is processed, unexpired, and eligible. No changes made."
+    result = "Preflight: #{BUNDLE_ID} / #{selection[:version]} (#{selection[:build_number]}) is processed, unexpired, and eligible.#{replace_note} No changes made."
     UI.success(result)
     File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts(result) } if ENV["GITHUB_STEP_SUMMARY"]
     next
   end
 
-  if options[:links_only].to_s == "true"
+  if links_only
     UI.user_error!("Create the editable store version before updating links.") unless edit
     info = app.fetch_edit_app_info
     UI.user_error!("No editable app information found.") unless info
@@ -235,6 +249,22 @@ lane :promote do |options|
     UI.success(result)
     File.open(ENV["GITHUB_STEP_SUMMARY"], "a") { |f| f.puts(result) } if ENV["GITHUB_STEP_SUMMARY"]
     next
+  end
+
+  if replacing
+    UI.important("Cancelling the #{in_flight.state} submission for #{selection[:version]} to submit build #{selection[:build_number]} instead.")
+    in_flight.cancel_submission
+    # Cancellation is asynchronous; the version turns editable (DEVELOPER_REJECTED) when it lands.
+    edit = nil
+    30.times do
+      edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+      break if edit && EDITABLE_STATES.include?(edit.app_version_state)
+      sleep(10)
+    end
+    unless edit && EDITABLE_STATES.include?(edit.app_version_state)
+      UI.user_error!("Review cancellation did not finish within 5 minutes (state=#{edit&.app_version_state}). Inspect App Store Connect, then rerun.")
+    end
+    UI.message("Cancelled; #{edit.version_string} is #{edit.app_version_state}.")
   end
 
   # skip_metadata also skips deliver's automatic_release setting; set it explicitly.
