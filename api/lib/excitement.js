@@ -43,8 +43,12 @@ function gameLeft(sport, league, status, secondsLeft) {
   }
 
   const periodLength = sport.length / sport.periods;
-  const remaining = secondsLeft
-    ?? Math.max(sport.periods - period, 0) * periodLength + clockSeconds(status?.displayClock);
+  // ESPN's lastPlay probability reports secondsLeft: 0 for live games, so only a
+  // positive value is a real clock. Treating 0 as real floored every game at
+  // MIN_GAME_LEFT and erased the late-game edge the swing term is built on.
+  const remaining = secondsLeft > 0
+    ? secondsLeft
+    : Math.max(sport.periods - period, 0) * periodLength + clockSeconds(status?.displayClock);
   return Math.max(remaining / sport.length, MIN_GAME_LEFT);
 }
 
