@@ -554,6 +554,31 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
+    func testLiveGamesSortByExcitementAfterFavorites() async {
+        var dull = makeGame(id: "dull", status: .live, startTime: Date(timeIntervalSince1970: 1))
+        dull.excitement = 0.2
+        var thriller = makeGame(id: "thriller", status: .live, startTime: Date(timeIntervalSince1970: 2))
+        thriller.excitement = 4.5
+        // Older API responses have no score and sort last.
+        let unscored = makeGame(id: "unscored", status: .live, startTime: Date(timeIntervalSince1970: 0))
+        var favorite = GameSummary(
+            id: "favorite", status: .live, startTime: Date(timeIntervalSince1970: 3), displayClock: "Q1 12:00",
+            homeTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 0),
+            awayTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 0)
+        )
+        favorite.excitement = 0.1
+        let service = StubScoresService(responses: [
+            .nfl: [0: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [dull, thriller, unscored, favorite])]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+
+        await store.refreshVisibleRange()
+
+        let expected = ["favorite", "thriller", "dull", "unscored"]
+        XCTAssertEqual(store.liveGames(for: [.nfl: ["BUF"]]).map(\.game.id), expected)
+        XCTAssertEqual(store.displayedGames(for: ["BUF"], dayOffset: 0).map(\.id), expected)
+    }
+
     func testLiveRefreshFetchesTodayAndYesterdayOncePerLeague() async {
         let service = CountingScoresService()
         let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)

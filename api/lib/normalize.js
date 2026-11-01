@@ -1,3 +1,5 @@
+import { liveExcitement, predictorSummary } from "./excitement.js";
+
 const STATUS_MAP = {
   pre: "scheduled",
   in: "live",
@@ -196,11 +198,14 @@ export function normalizeTeams(payload, league) {
   };
 }
 
-function normalizeGame(event, league) {
-  const competitors = event?.competitions?.[0]?.competitors ?? [];
+function normalizeGame(event, league, predictors) {
+  const competition = event?.competitions?.[0];
+  const competitors = competition?.competitors ?? [];
   const home = competitors.find((team) => team.homeAway === "home");
   const away = competitors.find((team) => team.homeAway === "away");
   const status = normalizeStatus(event);
+  const homeTeam = normalizeTeam(home);
+  const awayTeam = normalizeTeam(away);
 
   return {
     id: event?.id || crypto.randomUUID(),
@@ -210,9 +215,19 @@ function normalizeGame(event, league) {
     startTimeConfirmed: event?.status?.type?.name === "STATUS_SCHEDULED"
       && event?.competitions?.[0]?.timeValid === true,
     displayClock: normalizeDisplayClock(event, status),
-    homeTeam: normalizeTeam(home),
-    awayTeam: normalizeTeam(away),
-    details: normalizeDetails(event, event?.competitions?.[0], league, status)
+    homeTeam,
+    awayTeam,
+    excitement: status === "live"
+      ? liveExcitement({
+        league,
+        status: event?.status,
+        homeScore: homeTeam.score,
+        awayScore: awayTeam.score,
+        probability: competition?.situation?.lastPlay?.probability,
+        predictor: predictors?.[event?.id] ? predictorSummary(predictors[event.id]) : null
+      })
+      : null,
+    details: normalizeDetails(event, competition, league, status)
   };
 }
 
@@ -238,7 +253,7 @@ export function normalizeScoreboard(payload, league) {
   const games = (payload?.events ?? []).flatMap((event) =>
     league === "ufc"
       ? (event?.competitions ?? []).map((competition, index) => normalizeFight(event, competition, index))
-      : [normalizeGame(event, league)]
+      : [normalizeGame(event, league, payload?.predictors)]
   );
 
   return {

@@ -11,6 +11,7 @@ export default [
         fetch: true,
         crypto: true,
         URL: true,
+        AbortSignal: true,
         process: true,
         console: true,
       },

@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { liveExcitement, predictorSummary } from "../lib/excitement.js";
+import { normalizeScoreboard } from "../lib/normalize.js";
+import { fetchLeagueScoreboard } from "../lib/upstream.js";
+
+const fourthQuarter = (clock) => ({ period: 4, displayClock: clock });
+
+test("close late games beat close early games and late blowouts", () => {
+  const closeLate = liveExcitement({ league: "nfl", status: fourthQuarter("2:00"), probability: { homeWinPercentage: 0.5 } });
+  const closeEarly = liveExcitement({ league: "nfl", status: { period: 1, displayClock: "12:00" }, probability: { homeWinPercentage: 0.5 } });
+  const blowoutLate = liveExcitement({ league: "nfl", status: fourthQuarter("2:00"), probability: { homeWinPercentage: 0.99 } });
+
+  assert.ok(closeLate > closeEarly, `${closeLate} > ${closeEarly}`);
+  assert.ok(closeEarly > blowoutLate, `${closeEarly} > ${blowoutLate}`);
+});
+
+test("underdogs outperforming their pregame odds get a boost", () => {
+  const base = { league: "cfb", status: fourthQuarter("7:00"), probability: { homeWinPercentage: 0.4 } };
+  const expected = liveExcitement({ ...base, predictor: { homeWinProbability: 0.4, matchupQuality: 50 } });
+  const upset = liveExcitement({ ...base, predictor: { homeWinProbability: 0.96, matchupQuality: 50 } });
+
+  assert.ok(upset > expected, `${upset} > ${expected}`);
+});
+
+test("better matchups rank higher at the same game state", () => {
+  const base = { league: "nba", status: fourthQuarter("5:00"), probability: { homeWinPercentage: 0.6 } };
+
+  assert.ok(
+    liveExcitement({ ...base, predictor: { homeWinProbability: 0.6, matchupQuality: 90 } })
+      > liveExcitement({ ...base, predictor: { homeWinProbability: 0.6, matchupQuality: 10 } })
+  );
+});
+
+test("score margin stands in when ESPN has no win probability", () => {
+  const tied = liveExcitement({ league: "mlb", status: { period: 9, type: { shortDetail: "Bot 9th" } }, homeScore: 3, awayScore: 3 });
+  const rout = liveExcitement({ league: "mlb", status: { period: 9, type: { shortDetail: "Bot 9th" } }, homeScore: 12, awayScore: 1 });
+
+  assert.ok(tied > rout, `${tied} > ${rout}`);
+  assert.equal(liveExcitement({ league: "ufc", status: { period: 2 } }), null);
+});
+
+test("predictorSummary reads pregame win probability from either side", () => {
+  const stats = (entries) => ({ statistics: Object.entries(entries).map(([name, value]) => ({ name, value })) });
+
+  assert.deepEqual(
+    predictorSummary({ homeTeam: stats({ gameProjection: 81.8, matchupQuality: 92.5 }), awayTeam: stats({}) }),
+    { homeWinProbability: 0.818, matchupQuality: 92.5 }
+  );
+  assert.deepEqual(
+    predictorSummary({ homeTeam: {}, awayTeam: stats({ gameProjection: 59.4, matchupQuality: 34.6 }) }),
+    { homeWinProbability: 0.406, matchupQuality: 34.6 }
+  );
+  assert.deepEqual(predictorSummary(undefined), { homeWinProbability: null, matchupQuality: null });
+});
+
+function event(id, state, homeWinPercentage) {
+  return {
+    id,
+    date: "2026-10-31T19:30:00Z",
+    status: { period: 4, displayClock: "6:52", type: { state, shortDetail: "6:52 - 4th" } },
+    competitions: [{
+      competitors: [
+        { homeAway: "home", score: "10", team: { abbreviation: `H${id}` } },
+        { homeAway: "away", score: "13", team: { abbreviation: `A${id}` } }
+      ],
+      situation: homeWinPercentage == null ? undefined : { lastPlay: { probability: { homeWinPercentage } } }
+    }]
+  };
+}
+
+test("normalizeScoreboard scores live games only", () => {
+  const { games } = normalizeScoreboard({ events: [event("1", "in", 0.6), event("2", "pre")] }, "cfb");
+
+  assert.equal(typeof games[0].excitement, "number");
+  assert.equal(games[1].excitement, null);
+});
+
+test("fetchLeagueScoreboard adds predictors for live games and tolerates failures", async () => {
+  const requested = [];
+  const scoreboard = await fetchLeagueScoreboard("cfb", { date: "20261031" }, async (url) => {
+    requested.push(url.pathname);
+    if (url.hostname === "site.api.espn.com") {
+      return { ok: true, json: async () => ({ events: [event("1", "in", 0.6), event("2", "in", 0.5), event("3", "post")] }) };
+    }
+    if (url.pathname.includes("/events/2/")) {
+      throw new Error("predictor timeout");
+    }
+    return { ok: true, json: async () => ({ homeTeam: { statistics: [{ name: "gameProjection", value: 90 }] } }) };
+  });
+
+  assert.deepEqual(
+    requested.filter((path) => path.endsWith("/predictor")),
+    [
+      "/v2/sports/football/leagues/college-football/events/1/competitions/1/predictor",
+      "/v2/sports/football/leagues/college-football/events/2/competitions/2/predictor"
+    ]
+  );
+  assert.deepEqual(Object.keys(scoreboard.predictors), ["1"]);
+  assert.equal(normalizeScoreboard(scoreboard, "cfb").games.length, 3);
+});
