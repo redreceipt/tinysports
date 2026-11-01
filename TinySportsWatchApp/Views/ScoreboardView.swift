@@ -183,6 +183,14 @@ private struct GameRowView: View {
 
                 Spacer(minLength: 0)
 
+                if game.status == .live, let excitement = game.excitement {
+                    // ~5 is a tight finish or late upset; blowouts score ~0 and show empty bars.
+                    Image(systemName: "cellularbars", variableValue: min(excitement / 5, 1))
+                        .font(.caption2)
+                        .foregroundStyle(BrandPalette.live)
+                        .accessibilityLabel("Excitement \(Int(min(excitement / 5, 1) * 100)) percent")
+                }
+
                 Text(statusLabel)
                     .font(.footnote.weight(.semibold).width(.condensed).monospacedDigit())
                     .foregroundStyle(game.status == .live ? BrandPalette.live : .secondary)
