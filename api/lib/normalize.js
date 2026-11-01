@@ -74,7 +74,11 @@ function fightResult(competition) {
   return [FIGHT_METHODS[method] ?? method, ending].filter(Boolean).join(" · ") || null;
 }
 
-function situationText(situation, league) {
+function teamAbbreviation(competition, teamID) {
+  return (competition?.competitors ?? []).find((team) => team.id === teamID)?.team?.abbreviation ?? null;
+}
+
+function situationText(situation, league, possession) {
   if (!situation) {
     return null;
   }
@@ -91,7 +95,7 @@ function situationText(situation, league) {
     ].filter(Boolean).join(" · ");
   }
 
-  return situation.downDistanceText || null;
+  return [possession ? `${possession} ball` : null, situation.downDistanceText].filter(Boolean).join(" · ") || null;
 }
 
 function leader(label, entry) {
@@ -106,7 +110,7 @@ function pitcherDetail(athlete) {
 
 function normalizeLeaders(competition, league, status) {
   const competitors = competition?.competitors ?? [];
-  const abbreviationFor = (id) => competitors.find((team) => team.id === id)?.team?.abbreviation;
+  const abbreviationFor = (id) => teamAbbreviation(competition, id);
 
   // Baseball: decisions after the game, probable starters before it.
   const featured = competition?.status?.featuredAthletes ?? [];
@@ -146,6 +150,12 @@ function normalizeDetails(event, competition, league, status) {
   const odds = competition?.odds?.[0];
   const broadcasts = [...new Set((competition?.broadcasts ?? []).flatMap((broadcast) => broadcast?.names ?? []))];
   const live = status === "live";
+  const situation = live ? competition?.situation : null;
+  const lastPlay = situation?.lastPlay;
+  const possession = teamAbbreviation(competition, situation?.possession);
+  // Football tags plays with the offense, not who acted (a defensive timeout reads as the offense's).
+  const lastPlayTeam = league === "nfl" || league === "cfb" ? null : teamAbbreviation(competition, lastPlay?.team?.id);
+  const drive = lastPlay?.drive?.description;
 
   return {
     note: (league === "ufc" ? competition?.type?.abbreviation : competition?.notes?.[0]?.headline) || null,
@@ -158,8 +168,14 @@ function normalizeDetails(event, competition, league, status) {
     odds: status === "scheduled" && odds
       ? [odds.details, odds.overUnder != null ? `O/U ${odds.overUnder}` : null].filter(Boolean).join(" · ") || null
       : null,
-    situation: live ? situationText(competition?.situation, league) : null,
-    lastPlay: live ? competition?.situation?.lastPlay?.text || null : null,
+    situation: situationText(situation, league, possession),
+    lastPlay: lastPlay?.text ? [lastPlayTeam, lastPlay.text].filter(Boolean).join(" · ") : null,
+    // Football only: ESPN reports possession and drives for football.
+    possession,
+    redZone: possession ? situation?.isRedZone === true : null,
+    // Kickoffs start a "0 plays" drive; nothing to summarize yet.
+    drive: drive && !drive.startsWith("0 plays") ? drive : null,
+    homeWinProbability: lastPlay?.probability?.homeWinPercentage ?? null,
     headline: status === "final" ? competition?.headlines?.[0]?.shortLinkText || null : null,
     leaders: league === "ufc" ? [] : normalizeLeaders(competition, league, status)
   };
