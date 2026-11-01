@@ -43,6 +43,40 @@ test("a late one-score upset beats a scoreless first quarter (TEN at CIN over LA
   assert.ok(lateUpset > 5 * earlyScoreless, `${lateUpset} > 5 * ${earlyScoreless}`);
 });
 
+test("overtime starting does not crater a tied game", () => {
+  // Same tied game, same win probability: 0:32 left in the 4th vs the start of
+  // OT. OT restarts the clock at 10:00, but one score can end it, so the score
+  // may dip (a regulation snap can end the game sooner) yet must not collapse.
+  const base = {
+    league: "nfl", homeScore: 36, awayScore: 36,
+    probability: { homeWinPercentage: 0.5, secondsLeft: 0 },
+    predictor: { homeWinProbability: 0.8607, matchupQuality: 46.5 }
+  };
+  const lateFourth = liveExcitement({ ...base, status: fourthQuarter("0:32") });
+  const overtimeStart = liveExcitement({ ...base, status: { period: 5, displayClock: "9:53" } });
+
+  assert.ok(overtimeStart > lateFourth / 2, `${overtimeStart} > ${lateFourth} / 2`);
+});
+
+test("the bigger overtime upset beats the smaller one (TEN at CIN over ARI at DAL, Nov 1)", () => {
+  // Both tied in OT on Nov 1: TEN at CIN (CIN an 86% pregame favorite, just into
+  // OT) ranked below ARI at DAL (DAL a 78% favorite, 7:53 into OT, ARI holding
+  // the win-probability edge). With the OT clock capped, the bigger underdog's
+  // boost decides it.
+  const titans = liveExcitement({
+    league: "nfl", status: { period: 5, displayClock: "9:30" }, homeScore: 36, awayScore: 36,
+    probability: { homeWinPercentage: 0.52, secondsLeft: 0 },
+    predictor: { homeWinProbability: 0.8607, matchupQuality: 46.5 }
+  });
+  const cardinals = liveExcitement({
+    league: "nfl", status: { period: 5, displayClock: "7:53" }, homeScore: 30, awayScore: 30,
+    probability: { homeWinPercentage: 0.40, secondsLeft: 0 },
+    predictor: { homeWinProbability: 0.78381, matchupQuality: 42.44 }
+  });
+
+  assert.ok(titans > cardinals, `${titans} > ${cardinals}`);
+});
+
 test("underdogs outperforming their pregame odds get a boost", () => {
   const base = { league: "cfb", status: fourthQuarter("7:00"), probability: { homeWinPercentage: 0.4 } };
   const expected = liveExcitement({ ...base, predictor: { homeWinProbability: 0.4, matchupQuality: 50 } });
