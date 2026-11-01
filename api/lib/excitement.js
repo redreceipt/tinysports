@@ -17,6 +17,9 @@ const SPORTS = {
 
 // Overtime and the final seconds floor here instead of dividing by zero.
 const MIN_GAME_LEFT = 0.01;
+// Overtime restarts the clock (10:00 in the NFL), but one score can end it, so
+// OT counts as at most the final two minutes of regulation on the clock scale.
+const OVERTIME_MAX_SECONDS = 120;
 // Win probabilities clamp to 0.1%-99.9% so log-odds stay finite.
 const MAX_LOG_ODDS = Math.log(0.999 / 0.001);
 
@@ -46,9 +49,14 @@ function gameLeft(sport, league, status, secondsLeft) {
   // ESPN's lastPlay probability reports secondsLeft: 0 for live games, so only a
   // positive value is a real clock. Treating 0 as real floored every game at
   // MIN_GAME_LEFT and erased the late-game edge the swing term is built on.
-  const remaining = secondsLeft > 0
+  let remaining = secondsLeft > 0
     ? secondsLeft
     : Math.max(sport.periods - period, 0) * periodLength + clockSeconds(status?.displayClock);
+  // Without this cap, a tied game craters the moment overtime starts its clock
+  // over, even though the game just got more volatile, not less.
+  if (period > sport.periods) {
+    remaining = Math.min(remaining, OVERTIME_MAX_SECONDS);
+  }
   return Math.max(remaining / sport.length, MIN_GAME_LEFT);
 }
 
