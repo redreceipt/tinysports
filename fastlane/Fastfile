@@ -8,8 +8,8 @@
 #   fastlane promote [app_version:X] [build_number:Y]
 #                               Submit the current TestFlight build for App
 #                               Review with automatic release after approval.
-#                               Cancels a same-version submission still waiting
-#                               for or in review and submits this build instead.
+#                               Cancels a submission still waiting for or in
+#                               review and submits this build instead.
 #                               No rebuild or re-upload; fills missing en-US release notes.
 #
 # Auth is an App Store Connect API key (Admin): ASC_KEY_ID, ASC_ISSUER_ID
@@ -183,9 +183,9 @@ lane :promote do |options|
   pending = app.get_pending_release_app_store_version(platform: ASC_PLATFORM)
   UI.user_error!("Version #{pending.version_string} is approved and pending release. Release it before promoting another build.") unless pending.nil?
 
-  # The intended release version is the open editable train, unless pinned.
+  # The intended release version is the open editable train, unless pinned or being replaced.
   requested = pinned_version
-  if requested.nil? && pinned_build.nil?
+  if requested.nil? && pinned_build.nil? && in_flight.nil?
     edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
     requested = edit.version_string unless edit.nil?
   end
@@ -201,15 +201,16 @@ lane :promote do |options|
 
   # Fail before cancelling or submitting anything when the store version cannot accept this build.
   links_only = options[:links_only].to_s == "true"
-  replacing = !in_flight.nil? && !links_only && in_flight_version&.version_string == selection[:version]
+  replacing = !in_flight.nil? && !links_only
   if in_flight && !replacing
-    UI.user_error!("Version #{in_flight_version&.version_string} is #{in_flight.state}. Only a build of that version can replace it; wait for its review or pin app_version/build_number.")
+    UI.user_error!("Version #{in_flight_version&.version_string} is #{in_flight.state}; store links can't change until its review ends.")
   end
   edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
   if edit && !EDITABLE_STATES.include?(edit.app_version_state) && !replacing
     UI.user_error!("Version #{edit.version_string} is #{edit.app_version_state}; wait for its review/release before promoting.")
   end
-  if edit && edit.version_string != selection[:version]
+  # The version being replaced is renamed to the selected build's version after cancelling.
+  if edit && edit.version_string != selection[:version] && !(replacing && edit.id == in_flight_version&.id)
     UI.user_error!("Conflicting editable version #{edit.version_string}: the selected build is #{selection[:version]}. Submit or remove version #{edit.version_string} first, or pin app_version/build_number explicitly.")
   end
   picked = raw.find { |b| b.app_version.to_s == selection[:version] && b.version.to_s == selection[:build_number] }
@@ -222,7 +223,7 @@ lane :promote do |options|
       UI.user_error!("Build #{selection[:version]} (#{selection[:build_number]}) is already #{in_flight.state}. Nothing to replace.")
     end
   end
-  replace_note = replacing ? " Would cancel the #{in_flight.state} submission for #{selection[:version]} first." : ""
+  replace_note = replacing ? " Would cancel the #{in_flight.state} submission for #{in_flight_version&.version_string} first." : ""
 
   if dry_run
     result = "Preflight: #{BUNDLE_ID} / #{selection[:version]} (#{selection[:build_number]}) is processed, unexpired, and eligible.#{replace_note} No changes made."
@@ -252,7 +253,7 @@ lane :promote do |options|
   end
 
   if replacing
-    UI.important("Cancelling the #{in_flight.state} submission for #{selection[:version]} to submit build #{selection[:build_number]} instead.")
+    UI.important("Cancelling the #{in_flight.state} submission for #{in_flight_version&.version_string} to submit #{selection[:version]} (#{selection[:build_number]}) instead.")
     in_flight.cancel_submission
     # Cancellation is asynchronous; the version turns editable (DEVELOPER_REJECTED) when it lands.
     edit = nil
@@ -267,9 +268,11 @@ lane :promote do |options|
     UI.message("Cancelled; #{edit.version_string} is #{edit.app_version_state}.")
   end
 
-  # skip_metadata also skips deliver's automatic_release setting; set it explicitly.
-  app.ensure_version!(selection[:version], platform: ASC_PLATFORM) unless edit
+  # Creates the version, or renames a never-released one being replaced (e.g. 0.7.0 -> 0.8.0).
+  app.ensure_version!(selection[:version], platform: ASC_PLATFORM) if edit.nil? || replacing
   edit = app.get_edit_app_store_version(platform: ASC_PLATFORM)
+  UI.user_error!("Store version is #{edit&.version_string}, expected #{selection[:version]}.") unless edit&.version_string == selection[:version]
+  # skip_metadata also skips deliver's automatic_release setting; set it explicitly.
   default_notes = "Bug fixes and performance improvements."
   edit.get_app_store_version_localizations.each do |locale|
     next unless locale.locale == "en-US" && locale.whats_new.to_s.strip.empty?
