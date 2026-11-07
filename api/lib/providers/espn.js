@@ -1,11 +1,12 @@
 import { normalizeScoreboard, normalizeTeams } from "../normalize.js";
 
+// College feeds default to Top 25 games only; `groups` selects all FBS (80) / Division I (50).
 const FEED_URLS = {
   nfl: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
   nba: "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
   mlb: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard",
-  cfb: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",
-  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard",
+  cfb: "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=80",
+  cbb: "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?groups=50",
   ufc: "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
 };
 
