@@ -578,6 +578,19 @@ test("fetchLeagueScoreboard uses an explicit requested date", async () => {
   assert.equal(requestedURL.searchParams.get("dates"), "20260425");
 });
 
+test("fetchLeagueScoreboard requests all college games, not just Top 25", async () => {
+  const groups = {};
+
+  for (const league of ["cbb", "cfb"]) {
+    await fetchLeagueScoreboard(league, { date: "20261106" }, async (url) => {
+      groups[league] = url.searchParams.get("groups");
+      return { ok: true, async json() { return { events: [] }; } };
+    });
+  }
+
+  assert.deepEqual(groups, { cbb: "50", cfb: "80" });
+});
+
 test("fetchLeagueTeams requests an expanded team catalog", async () => {
   let requestedURL = null;
 
