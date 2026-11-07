@@ -11,13 +11,25 @@ function normalizeStatus(event) {
   return STATUS_MAP[state] ?? "scheduled";
 }
 
-function normalizeDisplayClock(event, status) {
+function normalizeDisplayClock(event, status, league) {
   if (status === "scheduled") {
     return "";
   }
 
+  const detail = event?.status?.type?.shortDetail || event?.status?.shortDetail || "";
+  // ESPN occasionally returns a stale quarter label while the game is still live.
+  // Trust the numeric period when it contradicts an ordinal in the text.
+  if (status === "live" && (league === "cfb" || league === "nfl")) {
+    const period = event?.status?.period;
+    const match = detail.match(/\b(?:end of\s+)?(1st|2nd|3rd|4th)\b/i);
+    const ordinal = { "1st": 1, "2nd": 2, "3rd": 3, "4th": 4 };
+    if (Number.isInteger(period) && period >= 1 && period <= 4 && match && ordinal[match[1].toLowerCase()] !== period) {
+      return detail.replace(match[1], ["", "1st", "2nd", "3rd", "4th"][period]);
+    }
+  }
+
   return (
-    event?.status?.type?.shortDetail ||
+    detail ||
     event?.status?.shortDetail ||
     event?.status?.displayClock ||
     ""
@@ -230,7 +242,7 @@ function normalizeGame(event, league, predictors) {
     // Unknown, postponed, canceled, and TBD times must not become kickoff alerts.
     startTimeConfirmed: event?.status?.type?.name === "STATUS_SCHEDULED"
       && event?.competitions?.[0]?.timeValid === true,
-    displayClock: normalizeDisplayClock(event, status),
+    displayClock: normalizeDisplayClock(event, status, league),
     homeTeam,
     awayTeam,
     excitement: status === "live"
@@ -257,7 +269,7 @@ function normalizeFight(event, competition, index) {
     id: competition?.id ?? `${event?.id ?? crypto.randomUUID()}-fight-${index}`,
     status,
     startTime: competition?.date ?? event?.date,
-    displayClock: normalizeDisplayClock(competition, status),
+    displayClock: normalizeDisplayClock(competition, status, "ufc"),
     homeTeam: normalizeTeam(home),
     awayTeam: normalizeTeam(away),
     details: normalizeDetails(event, competition, "ufc", status)

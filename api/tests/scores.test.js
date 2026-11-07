@@ -100,6 +100,25 @@ test("normalizeScoreboard maps NFL events to compact response", async () => {
   assert.equal(result.games[1].status, "scheduled");
 });
 
+test("live football ignores stale quarter ordinals from ESPN", () => {
+  const event = eventWithState("in");
+  event.status.period = 2;
+  event.status.type.shortDetail = "End of 4th";
+  const game = () => normalizeScoreboard({ events: [event] }, "cfb").games[0];
+  assert.equal(game().status, "live");
+  assert.equal(game().displayClock, "End of 2nd");
+
+  event.status.period = 4;
+  assert.equal(game().displayClock, "End of 4th");
+
+  event.status.period = undefined;
+  assert.equal(game().displayClock, "End of 4th");
+
+  event.status.period = 2;
+  event.status.type.shortDetail = "8:21 - 2nd";
+  assert.equal(game().displayClock, "8:21 - 2nd");
+});
+
 test("game alerts require an explicitly scheduled, confirmed start time", () => {
   const event = eventWithState("pre");
   event.status.type.name = "STATUS_SCHEDULED";
