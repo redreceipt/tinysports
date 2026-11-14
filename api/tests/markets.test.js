@@ -39,7 +39,7 @@ const markets = [
   market("KXNCAAFGAME-26NOV14TENNTXAM", "TENN", "Tennessee", 0.1, 0.9, 0.45)
 ];
 
-test("withMarketOdds adds Kalshi home win probability to scheduled and live games", async () => {
+test("withMarketOdds adds home win probability to scheduled and live games", async () => {
   const requests = [];
   const scoreboard = {
     league: "cfb",
@@ -59,7 +59,7 @@ test("withMarketOdds adds Kalshi home win probability to scheduled and live game
 
   assert.equal(requests.length, 1);
   assert.match(requests[0], /series_ticker=KXNCAAFGAME&status=open/);
-  assert.deepEqual(scoreboard.games.map((entry) => entry.details.marketHomeWinProbability), [0.61, 0.55, undefined, undefined]);
+  assert.deepEqual(scoreboard.games.map((entry) => entry.details.homeWinProbability), [0.61, 0.55, undefined, undefined]);
 });
 
 test("withMarketOdds keeps scores when Kalshi fails or the league is all final", async () => {

@@ -19,7 +19,7 @@ struct GameDetailView: View {
             }
 
             if game.status == .live,
-               details.situation != nil || details.lastPlay != nil || details.homeWinProbability != nil {
+               details.situation != nil || details.lastPlay != nil {
                 Section("Now") {
                     VStack(alignment: .leading, spacing: 4) {
                         if let situation = details.situation {
@@ -38,12 +38,6 @@ struct GameDetailView: View {
                             Text("Drive: \(drive)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                        }
-
-                        if let winChance = favorite(details.homeWinProbability) {
-                            Text("\(winChance) to win")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(BrandPalette.accent)
                         }
                     }
                 }
@@ -74,17 +68,20 @@ struct GameDetailView: View {
                 infoRow("Venue", [details.venue, details.location].compactMap { $0 }.joined(separator: "\n"))
                 infoRow("TV", details.broadcast)
                 infoRow("Line", details.odds)
-                infoRow("Kalshi", favorite(details.marketHomeWinProbability))
             }
         }
         .navigationTitle(league.title)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func favorite(_ homeWinProbability: Double?) -> String? {
-        guard let home = homeWinProbability else { return nil }
-        let (team, chance) = home >= 0.5 ? (game.homeTeam, home) : (game.awayTeam, 1 - home)
-        return "\(team.abbreviation) \(Int((chance * 100).rounded()))%"
+    @ViewBuilder
+    private var winChance: some View {
+        if let home = details.homeWinProbability {
+            let (team, chance) = home >= 0.5 ? (game.homeTeam, home) : (game.awayTeam, 1 - home)
+            Text("\(team.abbreviation) \(Int((chance * 100).rounded()))% to win")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(BrandPalette.accent)
+        }
     }
 
     private var leadersTitle: String {
@@ -106,6 +103,7 @@ struct GameDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 status
+                winChance
                 competitorRow(game.awayTeam, opponent: game.homeTeam)
                 competitorRow(game.homeTeam, opponent: game.awayTeam)
                 result
@@ -125,6 +123,7 @@ struct GameDetailView: View {
                     scoreColumn(game.homeTeam, opponent: game.awayTeam)
                 }
                 status
+                winChance
                 result
             }
             .frame(maxWidth: .infinity)

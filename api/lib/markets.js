@@ -1,4 +1,4 @@
-// Kalshi game-winner markets -> details.marketHomeWinProbability for scheduled and live games.
+// Kalshi game-winner markets -> details.homeWinProbability for scheduled and live games.
 const SERIES = {
   nfl: "KXNFLGAME",
   nba: "KXNBAGAME",
@@ -82,7 +82,7 @@ export async function withMarketOdds(scoreboard, fetchImpl = fetch) {
     for (const game of games) {
       const home = homeMarket(game, events);
       if (home) {
-        game.details.marketHomeWinProbability = price(home);
+        game.details.homeWinProbability = price(home);
       }
     }
   } catch {

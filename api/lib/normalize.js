@@ -187,7 +187,6 @@ function normalizeDetails(event, competition, league, status) {
     redZone: possession ? situation?.isRedZone === true : null,
     // Kickoffs start a "0 plays" drive; nothing to summarize yet.
     drive: drive && !drive.startsWith("0 plays") ? drive : null,
-    homeWinProbability: lastPlay?.probability?.homeWinPercentage ?? null,
     headline: status === "final" ? competition?.headlines?.[0]?.shortLinkText || null : null,
     leaders: league === "ufc" ? [] : normalizeLeaders(competition, league, status)
   };
