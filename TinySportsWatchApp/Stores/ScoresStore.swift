@@ -74,10 +74,6 @@ final class ScoresStore: ObservableObject {
 
     private static let selectedLeagueKey = "scores.selectedLeague"
     static let boardCacheKey = "scores.boardCache.v1"
-    static let liveCacheTTL: TimeInterval = 60
-    static let todayCacheTTL: TimeInterval = 300
-    static let futureCacheTTL: TimeInterval = 3_600
-    static let finalHistoryCacheTTL: TimeInterval = 86_400
 
     struct CachedScoreboard: Codable {
         let response: ScoreboardResponse
@@ -93,52 +89,35 @@ final class ScoresStore: ObservableObject {
         hydrateFromCache()
     }
 
-    static func cacheTTL(for response: ScoreboardResponse, dayOffset: Int) -> TimeInterval {
-        if response.games.contains(where: { $0.status == .live }) {
-            return liveCacheTTL
-        }
-
-        if dayOffset == 0 {
-            return todayCacheTTL
-        }
-
-        if dayOffset < 0, response.games.allSatisfy({ $0.status == .final }) {
-            return finalHistoryCacheTTL
-        }
-
-        return futureCacheTTL
-    }
-
     static func loadCachedBoards(
         from userDefaults: UserDefaults,
         now: Date = Date()
-    ) -> [ScoreboardKey: ScoreboardResponse] {
+    ) -> [ScoreboardKey: CachedScoreboard] {
         guard let data = userDefaults.data(forKey: boardCacheKey),
               let cached = try? JSONDecoder.scoresAPI.decode([String: CachedScoreboard].self, from: data) else {
             return [:]
         }
 
-        var boards: [ScoreboardKey: ScoreboardResponse] = [:]
+        var boards: [ScoreboardKey: CachedScoreboard] = [:]
 
         for entry in cached.values {
             // ponytail: day offsets are relative to the cache day; drop cross-day entries instead of remapping dates.
             guard Calendar.scoreboard.isDate(entry.cachedAt, inSameDayAs: now) else { continue }
-            guard now.timeIntervalSince(entry.cachedAt)
-                <= cacheTTL(for: entry.response, dayOffset: entry.dayOffset) else {
-                continue
-            }
 
-            boards[ScoreboardKey(league: entry.response.league, dayOffset: entry.dayOffset)] = entry.response
+            boards[ScoreboardKey(league: entry.response.league, dayOffset: entry.dayOffset)] = entry
         }
 
         return boards
     }
 
+    // Shows last-known scores at launch even if stale; seeding fetchedAt lets
+    // refresh()'s RefreshPolicy TTL refetch exactly the stale ones.
     private func hydrateFromCache(now: Date = Date()) {
         let hydrated = Self.loadCachedBoards(from: userDefaults, now: now)
         guard !hydrated.isEmpty else { return }
 
-        boards = hydrated
+        boards = hydrated.mapValues(\.response)
+        fetchedAt = hydrated.mapValues(\.cachedAt)
         restoreDiscoveredOffsets(for: selectedLeague)
     }
 
@@ -148,20 +127,19 @@ final class ScoresStore: ObservableObject {
         discoveredFutureDayOffset = leagueOffsets.filter { $0 > 0 && !isDefaultFutureDayOffset($0) }.min()
     }
 
-    private func persistCachedBoard(_ response: ScoreboardResponse, dayOffset: Int) {
-        var cached: [String: CachedScoreboard]
-        if let data = userDefaults.data(forKey: Self.boardCacheKey),
-           let decoded = try? JSONDecoder.scoresAPI.decode([String: CachedScoreboard].self, from: data) {
-            cached = decoded
-        } else {
-            cached = [:]
-        }
+    // Written once when leaving the foreground: re-encoding the whole cache per fetch
+    // blocked the main thread for every response.
+    private func persistCache() {
+        var cached: [String: CachedScoreboard] = [:]
 
-        cached["\(response.league.rawValue):\(dayOffset)"] = CachedScoreboard(
-            response: response,
-            dayOffset: dayOffset,
-            cachedAt: Date()
-        )
+        for (key, response) in boards {
+            guard let cachedAt = fetchedAt[key] else { continue }
+            cached["\(key.league.rawValue):\(key.dayOffset)"] = CachedScoreboard(
+                response: response,
+                dayOffset: key.dayOffset,
+                cachedAt: cachedAt
+            )
+        }
 
         if let data = try? JSONEncoder.scoresAPI.encode(cached) {
             userDefaults.set(data, forKey: Self.boardCacheKey)
@@ -178,6 +156,7 @@ final class ScoresStore: ObservableObject {
         guard isActive else {
             refreshTask?.cancel()
             refreshTask = nil
+            persistCache()
             return
         }
 
@@ -262,11 +241,8 @@ final class ScoresStore: ObservableObject {
         // ponytail: staged fetch — selected day first (broad ESPN default only covers the
         // current week, so the -1...7 window is still needed to find the first available
         // day, but only when today is empty). Neighbors otherwise load on demand via
-        // selectedDayOffset.didSet.
-        await refresh(
-            league: selectedLeague, dayOffset: selectedDayOffset,
-            showSpinner: showSpinnerForSelectedDay, force: true
-        )
+        // selectedDayOffset.didSet. Unforced: boards the Live screen just loaded are reused.
+        await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: showSpinnerForSelectedDay)
 
         guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
 
@@ -286,7 +262,7 @@ final class ScoresStore: ObservableObject {
         await withTaskGroup(of: Void.self) { group in
             for dayOffset in dayOffsets {
                 group.addTask { [weak self] in
-                    await self?.refresh(league: league, dayOffset: dayOffset, force: true)
+                    await self?.refresh(league: league, dayOffset: dayOffset)
                 }
             }
         }
@@ -347,7 +323,6 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             boards[key] = scoreboard
             fetchedAt[key] = Date()
-            persistCachedBoard(scoreboard, dayOffset: dayOffset)
         } catch {
             if !Self.isCancellation(error) {
                 logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
@@ -668,7 +643,6 @@ final class ScoresStore: ObservableObject {
             )
             boards[ScoreboardKey(league: league, dayOffset: dayOffset)] = dayBoard
             fetchedAt[ScoreboardKey(league: league, dayOffset: dayOffset)] = Date()
-            persistCachedBoard(dayBoard, dayOffset: dayOffset)
         }
 
         discoveredPreviousDayOffset = gamesByDayOffset.keys
