@@ -190,7 +190,7 @@ export async function fetchLeagueScoreboard(league, options = {}, fetchImpl = fe
   return withLivePredictors(league, mergeScoreboards(scoreboards), fetchImpl);
 }
 
-// Pregame win probability and matchup quality for live games, keyed by event id.
+// Matchup quality for live games, keyed by event id.
 async function withLivePredictors(league, scoreboard, fetchImpl) {
   const liveIDs = (scoreboard?.events ?? [])
     .filter((event) => event?.status?.type?.state === "in")

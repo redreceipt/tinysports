@@ -1,4 +1,5 @@
-// Kalshi game-winner markets -> details.homeWinProbability for scheduled and live games.
+// Kalshi game-winner markets: home win probabilities for scheduled and live games.
+const API_URL = "https://api.elections.kalshi.com/trade-api/v2";
 const SERIES = {
   nfl: "KXNFLGAME",
   nba: "KXNBAGAME",
@@ -61,33 +62,65 @@ function price(market) {
   return value > 0 && value < 1 ? Math.round(value * 1000) / 1000 : null;
 }
 
-export async function withMarketOdds(scoreboard, fetchImpl = fetch) {
+async function getJSON(path, fetchImpl) {
+  const response = await fetchImpl(`${API_URL}${path}`, {
+    headers: { "user-agent": "tinysports-score-proxy" },
+    signal: AbortSignal.timeout(TIMEOUT_MS)
+  });
+  return response.ok ? response.json() : null;
+}
+
+// Normalized scoreboard -> { [gameId]: { now, pregame } }. Pregame is the last hourly price
+// before the scheduled start, for live games only (it feeds the excitement upset bonus).
+export async function fetchMarketOdds(scoreboard, fetchImpl = fetch) {
   const games = scoreboard.games.filter((game) => game.status !== "final");
   const series = SERIES[scoreboard.league];
+  const odds = {};
 
   if (!series || games.length === 0) {
-    return scoreboard;
+    return odds;
   }
 
   try {
     // shortcut: first 1000 open markets (about two weeks of CFB); follow `cursor` if a series outgrows it.
-    const url = `https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=${series}&status=open&limit=1000`;
-    const response = await fetchImpl(url, {
-      headers: { "user-agent": "tinysports-score-proxy" },
-      signal: AbortSignal.timeout(TIMEOUT_MS)
-    });
-    const markets = response.ok ? (await response.json())?.markets : null;
+    const markets = (await getJSON(`/markets?series_ticker=${series}&status=open&limit=1000`, fetchImpl))?.markets;
     const events = Object.values(Object.groupBy(Array.isArray(markets) ? markets : [], (market) => market.event_ticker));
+    const live = [];
 
     for (const game of games) {
       const home = homeMarket(game, events);
       if (home) {
-        game.details.homeWinProbability = price(home);
+        odds[game.id] = { now: price(home), pregame: null };
+        if (game.status === "live") {
+          live.push({ game, ticker: home.ticker, kickoff: Date.parse(game.startTime) / 1000 });
+        }
+      }
+    }
+
+    if (live.length > 0) {
+      const kickoffs = live.map((entry) => entry.kickoff);
+      // shortcut: Kalshi caps a batch at 100 markets; split it if more games are ever live at once in one league.
+      const history = (await getJSON(
+        `/markets/candlesticks?market_tickers=${live.slice(0, 100).map((entry) => entry.ticker).join(",")}`
+          + `&start_ts=${Math.floor(Math.min(...kickoffs)) - 3600}&end_ts=${Math.ceil(Math.max(...kickoffs))}&period_interval=60`,
+        fetchImpl
+      ))?.markets ?? [];
+
+      for (const { game, ticker, kickoff } of live) {
+        const candle = history.find((entry) => entry.market_ticker === ticker)?.candlesticks
+          ?.findLast((entry) => entry.end_period_ts <= kickoff);
+        if (candle) {
+          odds[game.id].pregame = price({
+            yes_bid_dollars: candle.yes_bid?.close_dollars,
+            yes_ask_dollars: candle.yes_ask?.close_dollars,
+            last_price_dollars: candle.price?.close_dollars
+          });
+        }
       }
     }
   } catch {
-    // Scores still ship without odds.
+    // Scores still ship with whatever odds arrived.
   }
 
-  return scoreboard;
+  return odds;
 }
