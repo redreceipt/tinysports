@@ -92,6 +92,8 @@ struct GameDetails: Codable, Hashable {
     var redZone: Bool?
     var drive: String?
     var homeWinProbability: Double?
+    // Kalshi market price for the home team, scheduled and live games.
+    var marketHomeWinProbability: Double?
     var headline: String?
     var leaders: [GameLeader]?
 }

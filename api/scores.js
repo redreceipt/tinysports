@@ -1,3 +1,4 @@
+import { withMarketOdds } from "./lib/markets.js";
 import { getProvider } from "./lib/provider.js";
 
 const VALID_LEAGUES = new Set(["nfl", "nba", "mlb", "cfb", "cbb", "ufc"]);
@@ -66,7 +67,7 @@ export default async function handler(req, res) {
   try {
     const provider = getProvider();
     const payload = await provider.fetchLeagueScoreboard(league, { date });
-    const normalized = provider.normalizeScoreboard(payload, league);
+    const normalized = await withMarketOdds(provider.normalizeScoreboard(payload, league));
 
     res.setHeader("Cache-Control", cacheControlForScoreboard(normalized, date));
     return json(res, 200, normalized);
