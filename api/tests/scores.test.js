@@ -304,7 +304,7 @@ test("normalizeScoreboard adds game detail fields", () => {
   assert.equal(fight.awayTeam.record, "29-4-0");
 });
 
-test("normalizeScoreboard reports possession, drive, and win probability for live football", () => {
+test("normalizeScoreboard reports possession and drive for live football", () => {
   const game = (lastPlay, situation) => normalizeScoreboard({
     events: [{
       id: "cfb",
@@ -322,13 +322,12 @@ test("normalizeScoreboard reports possession, drive, and win probability for liv
   const details = game({
     text: "Pass incomplete",
     team: { id: "66" },
-    drive: { description: "6 plays, 45 yards, 2:31" },
-    probability: { homeWinPercentage: 0.62 }
+    drive: { description: "6 plays, 45 yards, 2:31" }
   });
 
   assert.deepEqual(
-    [details.situation, details.lastPlay, details.possession, details.redZone, details.drive, details.homeWinProbability],
-    ["ISU ball · 4th & 20 at OKST 21", "Pass incomplete", "ISU", false, "6 plays, 45 yards, 2:31", 0.62]
+    [details.situation, details.lastPlay, details.possession, details.redZone, details.drive],
+    ["ISU ball · 4th & 20 at OKST 21", "Pass incomplete", "ISU", false, "6 plays, 45 yards, 2:31"]
   );
 
   const kickoff = game({ text: "Kickoff", drive: { description: "0 plays, 0 yards, 0:00" } }, { isRedZone: true });

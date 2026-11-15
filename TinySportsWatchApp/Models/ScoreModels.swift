@@ -91,6 +91,7 @@ struct GameDetails: Codable, Hashable {
     var possession: String?
     var redZone: Bool?
     var drive: String?
+    // Prediction market price for the home team, scheduled and live games.
     var homeWinProbability: Double?
     var headline: String?
     var leaders: [GameLeader]?

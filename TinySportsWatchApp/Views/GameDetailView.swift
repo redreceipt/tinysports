@@ -19,7 +19,7 @@ struct GameDetailView: View {
             }
 
             if game.status == .live,
-               details.situation != nil || details.lastPlay != nil || details.homeWinProbability != nil {
+               details.situation != nil || details.lastPlay != nil {
                 Section("Now") {
                     VStack(alignment: .leading, spacing: 4) {
                         if let situation = details.situation {
@@ -38,12 +38,6 @@ struct GameDetailView: View {
                             Text("Drive: \(drive)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                        }
-
-                        if let winChance {
-                            Text(winChance)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(BrandPalette.accent)
                         }
                     }
                 }
@@ -80,10 +74,14 @@ struct GameDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var winChance: String? {
-        guard let home = details.homeWinProbability else { return nil }
-        let (team, chance) = home >= 0.5 ? (game.homeTeam, home) : (game.awayTeam, 1 - home)
-        return "\(team.abbreviation) \(Int((chance * 100).rounded()))% to win"
+    @ViewBuilder
+    private var winChance: some View {
+        if let home = details.homeWinProbability {
+            let (team, chance) = home >= 0.5 ? (game.homeTeam, home) : (game.awayTeam, 1 - home)
+            Text("\(team.abbreviation) \(Int((chance * 100).rounded()))% to win")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(BrandPalette.accent)
+        }
     }
 
     private var leadersTitle: String {
@@ -105,6 +103,7 @@ struct GameDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 status
+                winChance
                 competitorRow(game.awayTeam, opponent: game.homeTeam)
                 competitorRow(game.homeTeam, opponent: game.awayTeam)
                 result
@@ -124,6 +123,7 @@ struct GameDetailView: View {
                     scoreColumn(game.homeTeam, opponent: game.awayTeam)
                 }
                 status
+                winChance
                 result
             }
             .frame(maxWidth: .infinity)

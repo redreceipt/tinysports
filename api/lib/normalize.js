@@ -1,4 +1,4 @@
-import { liveExcitement, predictorSummary } from "./excitement.js";
+import { liveExcitement, matchupQuality } from "./excitement.js";
 
 const STATUS_MAP = {
   pre: "scheduled",
@@ -157,7 +157,7 @@ function normalizeLeaders(competition, league, status) {
   return leaders.filter(Boolean);
 }
 
-function normalizeDetails(event, competition, league, status) {
+function normalizeDetails(event, competition, league, status, market) {
   const venue = competition?.venue;
   const odds = competition?.odds?.[0];
   const broadcasts = [...new Set((competition?.broadcasts ?? []).flatMap((broadcast) => broadcast?.names ?? []))];
@@ -187,7 +187,7 @@ function normalizeDetails(event, competition, league, status) {
     redZone: possession ? situation?.isRedZone === true : null,
     // Kickoffs start a "0 plays" drive; nothing to summarize yet.
     drive: drive && !drive.startsWith("0 plays") ? drive : null,
-    homeWinProbability: lastPlay?.probability?.homeWinPercentage ?? null,
+    homeWinProbability: market?.now ?? null,
     headline: status === "final" ? competition?.headlines?.[0]?.shortLinkText || null : null,
     leaders: league === "ufc" ? [] : normalizeLeaders(competition, league, status)
   };
@@ -226,7 +226,7 @@ export function normalizeTeams(payload, league) {
   };
 }
 
-function normalizeGame(event, league, predictors) {
+function normalizeGame(event, league, predictors, odds) {
   const competition = event?.competitions?.[0];
   const competitors = competition?.competitors ?? [];
   const home = competitors.find((team) => team.homeAway === "home");
@@ -251,28 +251,31 @@ function normalizeGame(event, league, predictors) {
         status: event?.status,
         homeScore: homeTeam.score,
         awayScore: awayTeam.score,
-        probability: competition?.situation?.lastPlay?.probability,
-        predictor: predictors?.[event?.id] ? predictorSummary(predictors[event.id]) : null
+        secondsLeft: competition?.situation?.lastPlay?.probability?.secondsLeft,
+        homeWinProbability: odds?.[event?.id]?.now,
+        pregameHomeWinProbability: odds?.[event?.id]?.pregame,
+        matchupQuality: matchupQuality(predictors?.[event?.id])
       })
       : null,
-    details: normalizeDetails(event, competition, league, status)
+    details: normalizeDetails(event, competition, league, status, odds?.[event?.id])
   };
 }
 
-function normalizeFight(event, competition, index) {
+function normalizeFight(event, competition, index, odds) {
   const competitors = competition?.competitors ?? [];
   const home = competitors.find((fighter) => fighter?.order === 2) ?? competitors[1];
   const away = competitors.find((fighter) => fighter?.order === 1) ?? competitors[0];
   const status = normalizeStatus(competition);
+  const id = competition?.id ?? `${event?.id ?? crypto.randomUUID()}-fight-${index}`;
 
   return {
-    id: competition?.id ?? `${event?.id ?? crypto.randomUUID()}-fight-${index}`,
+    id,
     status,
     startTime: competition?.date ?? event?.date,
     displayClock: normalizeDisplayClock(competition, status, "ufc"),
     homeTeam: normalizeTeam(home),
     awayTeam: normalizeTeam(away),
-    details: normalizeDetails(event, competition, "ufc", status)
+    details: normalizeDetails(event, competition, "ufc", status, odds?.[id])
   };
 }
 
@@ -280,8 +283,8 @@ export function normalizeScoreboard(payload, league) {
   // UFC events are fight cards: each competition is a fight, so flatten them into games.
   const games = (payload?.events ?? []).flatMap((event) =>
     league === "ufc"
-      ? (event?.competitions ?? []).map((competition, index) => normalizeFight(event, competition, index))
-      : [normalizeGame(event, league, payload?.predictors)]
+      ? (event?.competitions ?? []).map((competition, index) => normalizeFight(event, competition, index, payload?.odds))
+      : [normalizeGame(event, league, payload?.predictors, payload?.odds)]
   );
 
   return {

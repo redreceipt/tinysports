@@ -6,6 +6,7 @@
 //   fetchLeagueScoreboard(league, options, fetchImpl) -> raw payload
 //   fetchLeagueTeams(league, fetchImpl) -> raw payload
 //   normalizeScoreboard(rawPayload, league) -> { league, updatedAt, games }
+//     (rawPayload.odds, when present, holds market odds keyed by game id)
 //   normalizeTeams(rawPayload, league) -> { league, updatedAt, teams }
 //
 // To add a second (e.g. paid) feed: create api/lib/providers/<name>.js

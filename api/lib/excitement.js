@@ -6,7 +6,7 @@
 // term rewards close games and late games together, so no hand-tuned weights.
 
 // Regulation length in seconds (innings for MLB) and the typical final margin spread,
-// used to estimate win probability when ESPN doesn't publish one.
+// used to estimate win probability when no market prices the game.
 const SPORTS = {
   nfl: { length: 3600, periods: 4, margin: 13.5 },
   cfb: { length: 3600, periods: 4, margin: 13.5 },
@@ -60,19 +60,21 @@ function gameLeft(sport, league, status, secondsLeft) {
   return Math.max(remaining / sport.length, MIN_GAME_LEFT);
 }
 
-export function liveExcitement({ league, status, homeScore, awayScore, probability, predictor }) {
+// Win probabilities are market prices for the home team (0-1); matchup quality is ESPN's 0-100 rating.
+export function liveExcitement({
+  league, status, homeScore, awayScore, secondsLeft, homeWinProbability, pregameHomeWinProbability, matchupQuality
+}) {
   const sport = SPORTS[league];
   if (!sport) {
     return null;
   }
 
-  const left = gameLeft(sport, league, status, probability?.secondsLeft);
-  const espnWinProbability = probability?.homeWinPercentage;
-  const pregame = predictor?.homeWinProbability;
+  const left = gameLeft(sport, league, status, secondsLeft);
+  const pregame = pregameHomeWinProbability;
   // Work in log-odds; z = logit(p) / 1.702 is the logistic approximation of the normal quantile.
-  // Without ESPN's number, the pregame edge still applies to the time left, plus the current margin.
-  const homeLogOdds = espnWinProbability != null
-    ? logit(espnWinProbability)
+  // Without a live price, the pregame edge still applies to the time left, plus the current margin.
+  const homeLogOdds = homeWinProbability != null
+    ? logit(homeWinProbability)
     : clampLogOdds(
       1.702 * (homeScore - awayScore) / (sport.margin * Math.sqrt(left))
         + (pregame == null ? 0 : logit(pregame) * Math.sqrt(left))
@@ -85,20 +87,13 @@ export function liveExcitement({ league, status, homeScore, awayScore, probabili
   const upset = pregame == null
     ? 0
     : Math.max(0, pregame < 0.5 ? homeLogOdds - logit(pregame) : logit(pregame) - homeLogOdds);
-  const quality = predictor?.matchupQuality ?? 50;
+  const quality = matchupQuality ?? 50;
 
   return Math.round(swing * (1 + upset) * (1 + quality / 200) * 100) / 100;
 }
 
-// ESPN predictor payload -> pregame home win probability (0-1) and matchup quality (0-100).
-export function predictorSummary(payload) {
-  const stat = (side, name) => payload?.[side]?.statistics?.find((entry) => entry.name === name)?.value;
-  const home = stat("homeTeam", "gameProjection");
-  const away = stat("awayTeam", "gameProjection");
-  const homeProjection = home ?? (away == null ? null : 100 - away);
-
-  return {
-    homeWinProbability: homeProjection == null ? null : homeProjection / 100,
-    matchupQuality: stat("homeTeam", "matchupQuality") ?? stat("awayTeam", "matchupQuality") ?? null
-  };
+// ESPN predictor payload -> matchup quality (0-100).
+export function matchupQuality(payload) {
+  const stat = (side) => payload?.[side]?.statistics?.find((entry) => entry.name === "matchupQuality")?.value;
+  return stat("homeTeam") ?? stat("awayTeam") ?? null;
 }

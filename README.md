@@ -12,7 +12,7 @@ Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy)
 
 - `TinySportsWatchApp/` watchOS SwiftUI app
 - `TinySportsWatchAppTests/` watchOS unit tests
-- `api/` Vercel scores proxy backed by ESPN scoreboard feeds
+- `api/` Vercel scores proxy backed by ESPN scoreboard feeds, plus Kalshi win odds (`api/lib/markets.js`)
 - `Config/` build settings for local and release API base URLs
 - `project.yml` XcodeGen spec for the watch app project
 
