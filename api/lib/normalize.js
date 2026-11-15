@@ -187,7 +187,8 @@ function normalizeDetails(event, competition, league, status, market) {
     redZone: possession ? situation?.isRedZone === true : null,
     // Kickoffs start a "0 plays" drive; nothing to summarize yet.
     drive: drive && !drive.startsWith("0 plays") ? drive : null,
-    homeWinProbability: market?.now ?? null,
+    // Display only: a 0.995 market midpoint must not round to a certain 100% on the watch.
+    homeWinProbability: market?.now == null ? null : Math.min(0.99, Math.max(0.01, market.now)),
     headline: status === "final" ? competition?.headlines?.[0]?.shortLinkText || null : null,
     leaders: league === "ufc" ? [] : normalizeLeaders(competition, league, status)
   };
