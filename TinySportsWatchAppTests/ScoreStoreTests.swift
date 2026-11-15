@@ -238,36 +238,33 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertNil(store.errorMessage)
     }
 
-    func testLiveCacheExpiresBeforeFinalHistory() throws {
+    func testStaleSameDayCacheHydratesButPreviousDayDrops() throws {
         let defaults = makeIsolatedDefaults()
         // Midday ET: safely inside one scoreboard day, even minus 1h.
         let now = Date(timeIntervalSince1970: 1_742_822_400)
         try writeCache([
-            cachedEntry(dayOffset: 0, status: .live, cachedAt: now.addingTimeInterval(-120)),
-            cachedEntry(dayOffset: -1, status: .final, cachedAt: now.addingTimeInterval(-3_600))
+            cachedEntry(dayOffset: 0, status: .live, cachedAt: now.addingTimeInterval(-3_600)),
+            cachedEntry(dayOffset: -1, status: .final, cachedAt: now.addingTimeInterval(-86_400))
         ], defaults: defaults)
 
         let boards = ScoresStore.loadCachedBoards(from: defaults, now: now)
 
-        XCTAssertNil(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: 0)])
-        XCTAssertEqual(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: -1)]?.games.count, 1)
-        let liveTTL = ScoresStore.cacheTTL(
-            for: ScoreboardResponse(
-                league: .nfl,
-                updatedAt: now,
-                games: [makeGame(status: .live)]
-            ),
-            dayOffset: 0
-        )
-        let finalTTL = ScoresStore.cacheTTL(
-            for: ScoreboardResponse(
-                league: .nfl,
-                updatedAt: now,
-                games: [makeGame(status: .final)]
-            ),
-            dayOffset: -1
-        )
-        XCTAssertLessThan(liveTTL, finalTTL)
+        XCTAssertEqual(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: 0)]?.response.games.count, 1)
+        XCTAssertEqual(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: 0)]?.cachedAt,
+                       now.addingTimeInterval(-3_600))
+        XCTAssertNil(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: -1)])
+    }
+
+    func testFreshCachedBoardSkipsRefetchOnLaunch() async throws {
+        let defaults = makeIsolatedDefaults()
+        try writeCache([cachedEntry(dayOffset: 0, status: .live, cachedAt: Date())], defaults: defaults)
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: defaults)
+
+        await store.refresh(league: .nfl, dayOffset: 0)
+
+        let todayCount = await service.count(for: .nfl, dayOffset: 0)
+        XCTAssertEqual(todayCount, 0)
     }
 
     func testCachedFutureOffsetDoesNotLeakAcrossLeagues() throws {
@@ -287,6 +284,7 @@ final class ScoreStoreTests: XCTestCase {
         let seed = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
         await seed.refresh(league: .nfl, dayOffset: 0)
         XCTAssertFalse(seed.games(for: .nfl, dayOffset: 0).isEmpty)
+        seed.setActive(false)
 
         let failing = ThrowingScoresService(error: URLError(.notConnectedToInternet))
         let store = ScoresStore(service: failing, userDefaults: defaults)
