@@ -284,6 +284,12 @@ test("normalizeScoreboard adds game detail fields", () => {
   }, "nfl").games[0];
 
   assert.equal(nfl.details.odds, "KC -3.5 · O/U 47.5");
+
+  const chance = (now) => normalizeScoreboard({
+    events: [{ id: "nfl", status: { type: { state: "pre" } }, competitions: [{ competitors: [competitor("home", "KC"), competitor("away", "BAL")] }] }],
+    odds: { nfl: { now } }
+  }, "nfl").games[0].details.homeWinProbability;
+  assert.deepEqual([chance(0.995), chance(0.004), chance(0.61), chance(null)], [0.99, 0.01, 0.61, null]);
   assert.deepEqual(nfl.details.leaders, [{ label: "PASS · KC", name: "P. Mahomes", detail: "300 YDS" }]);
 
   const fight = normalizeScoreboard({
