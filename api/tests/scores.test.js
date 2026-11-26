@@ -495,6 +495,17 @@ test("handler uses a long cache header for historical final scoreboards", async 
   assert.equal(response.headers["Cache-Control"], "s-maxage=86400, stale-while-revalidate=604800");
 });
 
+test("handler does not cache yesterday’s empty football board as historical", async () => {
+  const today = currentEasternDateString();
+  const previousDay = new Date(Date.UTC(
+    Number(today.slice(0, 4)), Number(today.slice(4, 6)) - 1, Number(today.slice(6, 8)) - 1
+  )).toISOString().slice(0, 10).replaceAll("-", "");
+  const response = await runHandlerWithPayload({ events: [] }, { league: "nfl", date: previousDay });
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["Cache-Control"], "s-maxage=15, stale-while-revalidate=15");
+});
+
 test("handler uses a future cache header for empty future scoreboards", async () => {
   const response = await runHandlerWithPayload(
     { events: [] },

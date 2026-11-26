@@ -19,8 +19,10 @@ enum ScoresServiceError: LocalizedError {
         switch self {
         case .connectivity(let error):
             switch error.code {
-            case .notConnectedToInternet, .networkConnectionLost, .timedOut:
-                return "No connection right now."
+            case .notConnectedToInternet, .networkConnectionLost:
+                return "Check the connection on your Apple Watch, then try again."
+            case .timedOut:
+                return "The scores request timed out. Try again."
             case .cannotConnectToHost, .cannotFindHost:
                 return "Can't reach the scores server."
             default:
@@ -30,6 +32,40 @@ enum ScoresServiceError: LocalizedError {
             return "The scores service sent an invalid response."
         case .requestFailed:
             return "Unable to load scores right now."
+        }
+    }
+}
+
+enum ScoreFetchFailure: Equatable {
+    case noInternet
+    case unavailable(String)
+
+    init(_ error: Error) {
+        let networkError: URLError?
+        if case ScoresServiceError.connectivity(let wrappedError) = error {
+            networkError = wrappedError
+        } else {
+            networkError = error as? URLError
+        }
+
+        switch networkError?.code {
+        case .notConnectedToInternet, .networkConnectionLost:
+            self = .noInternet
+        default:
+            self = .unavailable(error.localizedDescription)
+        }
+    }
+
+    var title: String {
+        self == .noInternet ? "No Internet Connection" : "Scores Unavailable"
+    }
+
+    var message: String {
+        switch self {
+        case .noInternet:
+            return "Check the connection on your Apple Watch, then try again."
+        case .unavailable(let detail):
+            return detail
         }
     }
 }

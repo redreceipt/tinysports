@@ -21,7 +21,8 @@ const TEAM_URLS = {
 
 const DAY_MS = 86400000;
 // Predictors only boost excitement, so a slow one must not hold up scores.
-const PREDICTOR_TIMEOUT_MS = 1500;
+const PREDICTOR_TIMEOUT_MS = 500;
+const SCOREBOARD_TIMEOUT_MS = 5000;
 const MAX_RANGE_DAYS = 31;
 
 function parseDateString(value) {
@@ -128,7 +129,8 @@ async function fetchScoreboardURL(baseURL, requestedDate, fetchImpl) {
   const response = await fetchImpl(url, {
     headers: {
       "user-agent": "tinysports-score-proxy"
-    }
+    },
+    signal: AbortSignal.timeout(SCOREBOARD_TIMEOUT_MS)
   });
 
   if (!response.ok) {

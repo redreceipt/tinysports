@@ -31,7 +31,6 @@ struct TinySportsApp: App {
                 }
                 .task {
                     scoresStore.setActive(scenePhase == .active)
-                    await scoresStore.refreshVisibleRange()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     scoresStore.setActive(newPhase == .active)

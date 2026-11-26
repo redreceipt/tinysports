@@ -31,6 +31,13 @@ function cacheControlForScoreboard(scoreboard, requestedDate) {
   const earliestDate = startDate < endDate ? startDate : endDate;
   const latestDate = startDate < endDate ? endDate : startDate;
 
+  // An empty answer can be temporary. Do not keep yesterday’s empty board at the edge for a week.
+  const day = Date.UTC(Number(today.slice(0, 4)), Number(today.slice(4, 6)) - 1, Number(today.slice(6, 8)) - 1);
+  const yesterday = new Date(day).toISOString().slice(0, 10).replaceAll("-", "");
+  if (games.length === 0 && latestDate === yesterday) {
+    return LIVE_CACHE_CONTROL;
+  }
+
   if (latestDate < today) {
     return HISTORICAL_CACHE_CONTROL;
   }
@@ -67,9 +74,9 @@ export default async function handler(req, res) {
   try {
     const provider = getProvider();
     const payload = await provider.fetchLeagueScoreboard(league, { date });
-    // The first pass only supplies teams and start times for market matching.
-    const odds = await fetchMarketOdds(provider.normalizeScoreboard(payload, league));
-    const normalized = provider.normalizeScoreboard({ ...payload, odds }, league);
+    const base = provider.normalizeScoreboard(payload, league);
+    const odds = await fetchMarketOdds(base);
+    const normalized = Object.keys(odds).length ? provider.normalizeScoreboard({ ...payload, odds }, league) : base;
 
     res.setHeader("Cache-Control", cacheControlForScoreboard(normalized, date));
     return json(res, 200, normalized);
