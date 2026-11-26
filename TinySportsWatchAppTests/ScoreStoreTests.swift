@@ -115,7 +115,7 @@ final class ScoreStoreTests: XCTestCase {
         }
 
         func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
-            selectedDayCalls += 1
+            if dayOffset == 0 { selectedDayCalls += 1 }
             try? await Task.sleep(for: .milliseconds(200))
             return response
         }
@@ -162,7 +162,7 @@ final class ScoreStoreTests: XCTestCase {
         }
 
         func fetchScores(for league: League) async throws -> ScoreboardResponse {
-            guard league == .nfl else {
+            guard league == .nba else {
                 return ScoreboardResponse(
                     league: league,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
@@ -199,6 +199,12 @@ final class ScoreStoreTests: XCTestCase {
     private func makeIsolatedDefaults(testName: String = #function) -> UserDefaults {
         let defaults = UserDefaults(suiteName: testName)!
         defaults.removePersistentDomain(forName: testName)
+        return defaults
+    }
+
+    private func makeLeagueDefaults(_ league: League, testName: String = #function) -> UserDefaults {
+        let defaults = makeIsolatedDefaults(testName: testName)
+        defaults.set(league.rawValue, forKey: "scores.selectedLeague")
         return defaults
     }
 
@@ -253,6 +259,21 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: 0)]?.cachedAt,
                        now.addingTimeInterval(-3_600))
         XCTAssertNil(boards[ScoresStore.ScoreboardKey(league: .nfl, dayOffset: -1)])
+    }
+
+    func testCacheMovesOvernightGamesToTheirNewEasternOffsets() throws {
+        let defaults = makeIsolatedDefaults()
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-26T05:01:00Z"))
+        let beforeMidnight = now.addingTimeInterval(-120)
+        try writeCache([
+            cachedEntry(dayOffset: 0, status: .final, cachedAt: beforeMidnight),
+            cachedEntry(dayOffset: 1, status: .scheduled, cachedAt: beforeMidnight)
+        ], defaults: defaults)
+
+        let boards = ScoresStore.loadCachedBoards(from: defaults, now: now)
+        XCTAssertEqual(boards[.init(league: .nfl, dayOffset: -1)]?.response.games.first?.status, .final)
+        XCTAssertEqual(boards[.init(league: .nfl, dayOffset: 0)]?.response.games.first?.status, .scheduled)
+        XCTAssertNil(boards[.init(league: .nfl, dayOffset: 1)])
     }
 
     func testFreshCachedBoardSkipsRefetchOnLaunch() async throws {
@@ -696,9 +717,9 @@ final class ScoreStoreTests: XCTestCase {
 
     func testRefreshVisibleRangeSelectsFirstDayWithGamesWhenTodayIsEmpty() async {
         let service = StubScoresService(responses: [
-            .nfl: [
+            .nba: [
                 1: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [
                         GameSummary(
@@ -713,7 +734,7 @@ final class ScoreStoreTests: XCTestCase {
                 )
             ]
         ])
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         await store.refreshVisibleRange()
 
@@ -723,20 +744,20 @@ final class ScoreStoreTests: XCTestCase {
 
     func testRefreshVisibleRangeSkipsPreviousGamesWhenTodayIsEmpty() async {
         let service = StubScoresService(responses: [
-            .nfl: [
+            .nba: [
                 -1: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .final)]
                 ),
                 1: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .scheduled)]
                 )
             ]
         ])
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         await store.refreshVisibleRange()
 
@@ -746,15 +767,15 @@ final class ScoreStoreTests: XCTestCase {
 
     func testRefreshVisibleRangeFallsBackToPreviousGameInsteadOfEmptyToday() async {
         let service = StubScoresService(responses: [
-            .nfl: [
+            .nba: [
                 -1: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .final, dayOffset: -1)]
                 )
             ]
         ])
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         await store.refreshVisibleRange()
 
@@ -764,15 +785,15 @@ final class ScoreStoreTests: XCTestCase {
 
     func testSelectingEmptyYesterdayJumpsToLastPlayedGame() async {
         let service = StubScoresService(responses: [
-            .nfl: [
+            .nba: [
                 -3: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .final, dayOffset: -3)]
                 )
             ]
         ])
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         store.selectedDayOffset = -1
 
@@ -786,15 +807,15 @@ final class ScoreStoreTests: XCTestCase {
 
     func testRefreshVisibleRangeFindsNextGameBeyondUpcomingWeek() async {
         let service = StubScoresService(responses: [
-            .nfl: [
+            .nba: [
                 10: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .scheduled, dayOffset: 10)]
                 )
             ]
         ])
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         await store.refreshVisibleRange()
 
@@ -805,28 +826,28 @@ final class ScoreStoreTests: XCTestCase {
 
     func testDefaultScoreboardDiscoveryRetriesAfterFailure() async {
         let service = FlakyDefaultScoresService(response: ScoreboardResponse(
-            league: .nfl,
+            league: .nba,
             updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
             games: [makeGame(status: .scheduled, dayOffset: 14)]
         ))
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         await store.refreshVisibleRange()
         await store.refreshVisibleRange()
 
         let defaultFetchCount = await service.defaultFetchCount()
         XCTAssertEqual(defaultFetchCount, 2)
-        XCTAssertEqual(store.games(for: .nfl, dayOffset: 14).count, 1)
+        XCTAssertEqual(store.games(for: .nba, dayOffset: 14).count, 1)
         XCTAssertEqual(store.selectedDayOffset, 14)
     }
 
     func testStaleDefaultDiscoveryDoesNotChangeNewLeagueOffsets() async {
         let service = BlockingDefaultScoresService(response: ScoreboardResponse(
-            league: .nfl,
+            league: .nba,
             updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
             games: [makeGame(status: .scheduled, dayOffset: 14)]
         ))
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         let refreshTask = Task {
             await store.refreshVisibleRange()
@@ -842,7 +863,7 @@ final class ScoreStoreTests: XCTestCase {
             await Task.yield()
         }
 
-        store.selectedLeague = .nba
+        store.selectedLeague = .mlb
         await service.releaseDefaultFetch()
         await refreshTask.value
 
@@ -851,21 +872,21 @@ final class ScoreStoreTests: XCTestCase {
 
     func testRefreshVisibleRangeKeepsDiscoveredPreviousGameAvailableWithFutureGames() async {
         let service = StubScoresService(responses: [
-            .cfb: [
+            .nba: [
                 -100: ScoreboardResponse(
-                    league: .cfb,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .final, dayOffset: -100)]
                 ),
                 100: ScoreboardResponse(
-                    league: .cfb,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .scheduled, dayOffset: 100)]
                 )
             ]
         ])
         let defaults = makeIsolatedDefaults()
-        defaults.set(League.cfb.rawValue, forKey: "scores.selectedLeague")
+        defaults.set(League.nba.rawValue, forKey: "scores.selectedLeague")
         let store = ScoresStore(service: service, userDefaults: defaults)
 
         await store.refreshVisibleRange()
@@ -878,15 +899,15 @@ final class ScoreStoreTests: XCTestCase {
 
     func testRefreshVisibleRangeFallsBackToLastPlayedGameWhenNoUpcomingExists() async {
         let service = StubScoresService(responses: [
-            .nfl: [
+            .nba: [
                 -3: ScoreboardResponse(
-                    league: .nfl,
+                    league: .nba,
                     updatedAt: Date(timeIntervalSince1970: 1_710_000_000),
                     games: [makeGame(status: .final, dayOffset: -3)]
                 )
             ]
         ])
-        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        let store = ScoresStore(service: service, userDefaults: makeLeagueDefaults(.nba))
 
         await store.refreshVisibleRange()
 
@@ -1016,7 +1037,7 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertNil(store.errorMessage)
     }
 
-    func testRefreshVisibleRangeFetchesSelectedDayOnlyWhenItHasGames() async {
+    func testFootballLaunchLoadsTodayAndYesterdayWithoutFetchingOtherDates() async {
         let service = CountingScoresService()
         await service.setResponses([
             .nfl: [
@@ -1033,9 +1054,21 @@ final class ScoreStoreTests: XCTestCase {
 
         let totalCount = await service.totalCount(for: .nfl)
         let selectedDayCount = await service.count(for: .nfl, dayOffset: 0)
-        XCTAssertEqual(totalCount, 1)
+        let yesterdayCount = await service.count(for: .nfl, dayOffset: -1)
+        XCTAssertEqual(totalCount, 2)
         XCTAssertEqual(selectedDayCount, 1)
+        XCTAssertEqual(yesterdayCount, 1)
         XCTAssertEqual(store.selectedDayOffset, 0)
+    }
+
+    func testFootballKeepsTodayAndYesterdayEvenWhenTheyAreEmpty() async {
+        for league in [League.nfl, .cfb] {
+            let store = ScoresStore(service: CountingScoresService(), userDefaults: makeLeagueDefaults(league))
+            await store.refreshVisibleRange()
+            XCTAssertEqual(store.selectedDayOffset, 0)
+            XCTAssertTrue(store.availableDayOffsets.contains(0))
+            XCTAssertTrue(store.availableDayOffsets.contains(-1))
+        }
     }
 
     func testActivatingAfterVisibleRangeFetchDoesNotRefetchSelectedDay() async {

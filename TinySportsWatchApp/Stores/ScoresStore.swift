@@ -62,7 +62,8 @@ final class ScoresStore: ObservableObject {
     private let userDefaults: UserDefaults
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
-    private var inFlightRefreshes: Set<ScoreboardKey> = []
+    @Published private var inFlightRefreshes: [ScoreboardKey: Date] = [:]
+    private var scoreboardDay = Calendar.scoreboard.startOfDay(for: Date())
     private var isActive = false
     private var fetchedAt: [ScoreboardKey: Date] = [:]
     private var suppressSelectedDayRefresh = false
@@ -101,10 +102,19 @@ final class ScoresStore: ObservableObject {
         var boards: [ScoreboardKey: CachedScoreboard] = [:]
 
         for entry in cached.values {
-            // ponytail: day offsets are relative to the cache day; drop cross-day entries instead of remapping dates.
-            guard Calendar.scoreboard.isDate(entry.cachedAt, inSameDayAs: now) else { continue }
+            let calendar = Calendar.scoreboard
+            let cacheDay = calendar.startOfDay(for: entry.cachedAt)
+            let today = calendar.startOfDay(for: now)
+            let daysElapsed = calendar.dateComponents([.day], from: cacheDay, to: today).day ?? 0
+            guard daysElapsed >= 0, daysElapsed <= 1 else { continue }
+            let offset = entry.dayOffset - daysElapsed
+            if daysElapsed > 0, offset < Self.defaultPreviousDayOffset || entry.response.games.isEmpty {
+                continue
+            }
 
-            boards[ScoreboardKey(league: entry.response.league, dayOffset: entry.dayOffset)] = entry
+            let key = ScoreboardKey(league: entry.response.league, dayOffset: offset)
+            if let previous = boards[key], previous.cachedAt >= entry.cachedAt { continue }
+            boards[key] = CachedScoreboard(response: entry.response, dayOffset: offset, cachedAt: entry.cachedAt)
         }
 
         return boards
@@ -134,9 +144,13 @@ final class ScoresStore: ObservableObject {
 
         for (key, response) in boards {
             guard let cachedAt = fetchedAt[key] else { continue }
+            let calendar = Calendar.scoreboard
+            let daysElapsed = calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: cachedAt), to: scoreboardDay
+            ).day ?? 0
             cached["\(key.league.rawValue):\(key.dayOffset)"] = CachedScoreboard(
                 response: response,
-                dayOffset: key.dayOffset,
+                dayOffset: key.dayOffset + daysElapsed,
                 cachedAt: cachedAt
             )
         }
@@ -151,6 +165,8 @@ final class ScoresStore: ObservableObject {
     }
 
     func setActive(_ isActive: Bool) {
+        rollOverScoreboardDayIfNeeded()
+        guard self.isActive != isActive else { return }
         self.isActive = isActive
 
         guard isActive else {
@@ -172,18 +188,23 @@ final class ScoresStore: ObservableObject {
     private func startActiveRefreshLoop(refreshImmediately: Bool) {
         refreshTask?.cancel()
 
-        // ponytail: launch races the visible-range fetch against scene activation;
-        // skip the immediate refresh when the selected day just fetched (GH-111).
+        // Scene activation owns startup. Reuse a fresh or in-progress selected board.
         let shouldRefreshInitially = refreshImmediately && !hasFreshSelectedDayFetch()
 
         refreshTask = Task { [weak self] in
             var shouldRefresh = shouldRefreshInitially
+            var isFirstPass = true
 
             while !Task.isCancelled {
                 if shouldRefresh {
-                    await self?.refreshCurrentLeague()
+                    if isFirstPass {
+                        await self?.refreshVisibleRange(showSpinnerForSelectedDay: true)
+                    } else {
+                        await self?.refreshCurrentLeague()
+                    }
                 }
 
+                isFirstPass = false
                 let intervalSeconds = await self?.activeRefreshIntervalSeconds() ?? RefreshPolicy.quietIntervalSeconds
 
                 do {
@@ -222,6 +243,7 @@ final class ScoresStore: ObservableObject {
     }
 
     func refreshCurrentLeague() async {
+        rollOverScoreboardDayIfNeeded()
         if showsLive {
             return await refreshLive()
         }
@@ -231,6 +253,7 @@ final class ScoresStore: ObservableObject {
     }
 
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
+        rollOverScoreboardDayIfNeeded()
         if showsLive {
             return await refreshLive()
         }
@@ -245,6 +268,11 @@ final class ScoresStore: ObservableObject {
         await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: showSpinnerForSelectedDay)
 
         guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
+
+        if keepsFootballDatesVisible, selectedDayOffset == Self.defaultSelectedDayOffset {
+            await refresh(league: selectedLeague, dayOffset: Self.defaultPreviousDayOffset)
+            return
+        }
 
         if selectedDayOffset == Self.defaultSelectedDayOffset,
            games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty {
@@ -284,7 +312,7 @@ final class ScoresStore: ObservableObject {
 
     private func hasFreshSelectedDayFetch() -> Bool {
         let key = ScoreboardKey(league: selectedLeague, dayOffset: selectedDayOffset)
-        if inFlightRefreshes.contains(key) {
+        if inFlightRefreshes[key] != nil {
             return true
         }
         guard let loadedAt = fetchedAt[key] else { return false }
@@ -292,11 +320,13 @@ final class ScoresStore: ObservableObject {
     }
 
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false, force: Bool = false) async {
+        rollOverScoreboardDayIfNeeded()
         let key = ScoreboardKey(league: league, dayOffset: dayOffset)
+        let requestDay = scoreboardDay
 
         // ponytail: per-day TTL reuses RefreshPolicy tiers so swiping between
         // just-loaded days skips the network; force paths bypass it.
-        if !force, inFlightRefreshes.contains(key) {
+        if inFlightRefreshes[key] != nil {
             return
         }
 
@@ -310,31 +340,59 @@ final class ScoresStore: ObservableObject {
             }
         }
 
-        inFlightRefreshes.insert(key)
-        defer { inFlightRefreshes.remove(key) }
+        inFlightRefreshes[key] = requestDay
+        defer {
+            if inFlightRefreshes[key] == requestDay {
+                inFlightRefreshes.removeValue(forKey: key)
+                if showSpinner { isLoading = false }
+            }
+        }
 
         if showSpinner {
             isLoading = true
         }
 
-        errorMessage = nil
+        if isOnScreen(league: league, dayOffset: dayOffset) {
+            errorMessage = nil
+        }
 
         do {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
+            guard isCurrentScoreboardDay(requestDay) else { return }
             boards[key] = scoreboard
             fetchedAt[key] = Date()
         } catch {
+            guard isCurrentScoreboardDay(requestDay) else { return }
             if !Self.isCancellation(error) {
                 logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
-                if dayOffset == selectedDayOffset {
+                if isOnScreen(league: league, dayOffset: dayOffset) {
                     errorMessage = error.localizedDescription
                 }
             }
         }
+    }
 
-        if showSpinner {
-            isLoading = false
-        }
+    private func isCurrentScoreboardDay(_ day: Date) -> Bool {
+        day == Calendar.scoreboard.startOfDay(for: Date())
+    }
+
+    private func rollOverScoreboardDayIfNeeded(now: Date = Date()) {
+        let currentDay = Calendar.scoreboard.startOfDay(for: now)
+        guard currentDay != scoreboardDay else { return }
+
+        persistCache()
+        scoreboardDay = currentDay
+        inFlightRefreshes.removeAll()
+        isLoading = false
+        errorMessage = nil
+        resetDiscoveredDayOffsets()
+        boards.removeAll()
+        fetchedAt.removeAll()
+        hydrateFromCache(now: now)
+    }
+
+    private func isOnScreen(league: League, dayOffset: Int) -> Bool {
+        showsLive || (league == selectedLeague && dayOffset == selectedDayOffset)
     }
 
     private static func isCancellation(_ error: Error) -> Bool {
@@ -351,6 +409,12 @@ final class ScoresStore: ObservableObject {
         }
 
         return false
+    }
+
+    func isFetchingSelectedDay(_ dayOffset: Int) -> Bool {
+        dayOffset == selectedDayOffset && inFlightRefreshes[ScoreboardKey(
+            league: selectedLeague, dayOffset: dayOffset
+        )] != nil
     }
 
     func games(for league: League, dayOffset: Int) -> [GameSummary] {
@@ -471,7 +535,13 @@ final class ScoresStore: ObservableObject {
         return offsets.sorted()
     }
 
+    private var keepsFootballDatesVisible: Bool {
+        selectedLeague == .nfl || selectedLeague == .cfb
+    }
+
     private var shouldDisplayToday: Bool {
+        if keepsFootballDatesVisible { return true }
+
         let todayKey = ScoreboardKey(league: selectedLeague, dayOffset: Self.defaultSelectedDayOffset)
 
         guard boards[todayKey] != nil else { return true }
@@ -484,6 +554,8 @@ final class ScoresStore: ObservableObject {
     }
 
     private var previousDayOffsetForDisplay: Int {
+        if keepsFootballDatesVisible { return Self.defaultPreviousDayOffset }
+
         guard games(for: selectedLeague, dayOffset: Self.defaultPreviousDayOffset).isEmpty,
               let discoveredPreviousDayOffset else {
             return Self.defaultPreviousDayOffset
@@ -557,6 +629,7 @@ final class ScoresStore: ObservableObject {
         }
 
         if dayOffset == Self.defaultPreviousDayOffset {
+            guard !keepsFootballDatesVisible else { return }
             await discoverPreviousDayIfNeeded(for: league)
 
             if let discoveredPreviousDayOffset,
@@ -608,14 +681,15 @@ final class ScoresStore: ObservableObject {
         }
 
         didFetchDefaultScoreboard = true
+        let requestDay = scoreboardDay
 
         do {
             let scoreboard = try await service.fetchScores(for: league)
-            guard league == selectedLeague else { return }
+            guard league == selectedLeague, isCurrentScoreboardDay(requestDay) else { return }
 
             cache(scoreboard: scoreboard, for: league)
         } catch {
-            guard league == selectedLeague else { return }
+            guard league == selectedLeague, isCurrentScoreboardDay(requestDay) else { return }
 
             if !Self.isCancellation(error) {
                 logger.error("Default scoreboard discovery failed: \(String(describing: error), privacy: .public)")

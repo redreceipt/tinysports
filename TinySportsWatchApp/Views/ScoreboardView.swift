@@ -98,7 +98,7 @@ struct ScoreboardView: View {
         let favorites = favoritesStore.favorites(for: scoresStore.selectedLeague)
         let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset)
 
-        if scoresStore.isLoading, dayOffset == scoresStore.selectedDayOffset, games.isEmpty {
+        if scoresStore.isFetchingSelectedDay(dayOffset), games.isEmpty {
             VStack {
                 ProgressView("Loading scores")
             }

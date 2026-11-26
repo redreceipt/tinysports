@@ -9,7 +9,7 @@ const SERIES = {
   ufc: "KXUFCFIGHT"
 };
 // Odds are extra, so a slow Kalshi must not hold up scores.
-const TIMEOUT_MS = 1500;
+const TIMEOUT_MS = 500;
 const DAY_MS = 86400000;
 const MONTHS = "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC";
 
@@ -62,10 +62,10 @@ function price(market) {
   return value > 0 && value < 1 ? Math.round(value * 1000) / 1000 : null;
 }
 
-async function getJSON(path, fetchImpl) {
+async function getJSON(path, fetchImpl, signal) {
   const response = await fetchImpl(`${API_URL}${path}`, {
     headers: { "user-agent": "tinysports-score-proxy" },
-    signal: AbortSignal.timeout(TIMEOUT_MS)
+    signal
   });
   return response.ok ? response.json() : null;
 }
@@ -81,9 +81,10 @@ export async function fetchMarketOdds(scoreboard, fetchImpl = fetch) {
     return odds;
   }
 
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     // shortcut: first 1000 open markets (about two weeks of CFB); follow `cursor` if a series outgrows it.
-    const markets = (await getJSON(`/markets?series_ticker=${series}&status=open&limit=1000`, fetchImpl))?.markets;
+    const markets = (await getJSON(`/markets?series_ticker=${series}&status=open&limit=1000`, fetchImpl, signal))?.markets;
     const events = Object.values(Object.groupBy(Array.isArray(markets) ? markets : [], (market) => market.event_ticker));
     const live = [];
 
@@ -103,7 +104,7 @@ export async function fetchMarketOdds(scoreboard, fetchImpl = fetch) {
       const history = (await getJSON(
         `/markets/candlesticks?market_tickers=${live.slice(0, 100).map((entry) => entry.ticker).join(",")}`
           + `&start_ts=${Math.floor(Math.min(...kickoffs)) - 3600}&end_ts=${Math.ceil(Math.max(...kickoffs))}&period_interval=60`,
-        fetchImpl
+        fetchImpl, signal
       ))?.markets ?? [];
 
       for (const { game, ticker, kickoff } of live) {
