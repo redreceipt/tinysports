@@ -13,8 +13,8 @@ struct TinySportsApp: App {
         let service = RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
 
         _favoritesStore = StateObject(wrappedValue: favoritesStore)
-        // Open the last selected league on Today; Live is still in the menu.
-        _scoresStore = StateObject(wrappedValue: ScoresStore(service: service))
+        // Not persisted: every launch opens on Live.
+        _scoresStore = StateObject(wrappedValue: ScoresStore(service: service, showsLive: true))
         _gameNotifications = StateObject(wrappedValue: GameNotificationStore(service: service))
     }
 

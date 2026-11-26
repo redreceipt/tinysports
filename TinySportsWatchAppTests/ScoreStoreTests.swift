@@ -40,6 +40,7 @@ final class ScoreStoreTests: XCTestCase {
         let selectedDayOffset: Int
         let response: ScoreboardResponse
         private var selectedDayContinuation: CheckedContinuation<Void, Never>?
+        private var isReleased = false
 
         init(selectedDayOffset: Int, response: ScoreboardResponse) {
             self.selectedDayOffset = selectedDayOffset
@@ -51,18 +52,21 @@ final class ScoreStoreTests: XCTestCase {
         }
 
         func fetchScores(for league: League, dayOffset: Int) async throws -> ScoreboardResponse {
-            guard dayOffset == selectedDayOffset else {
+            guard league == response.league, dayOffset == selectedDayOffset else {
                 return ScoreboardResponse(league: league, updatedAt: response.updatedAt, games: [])
             }
 
-            await withCheckedContinuation { continuation in
-                selectedDayContinuation = continuation
+            if !isReleased {
+                await withCheckedContinuation { continuation in
+                    selectedDayContinuation = continuation
+                }
             }
 
             return response
         }
 
         func releaseSelectedDay() {
+            isReleased = true
             selectedDayContinuation?.resume()
             selectedDayContinuation = nil
         }
@@ -1037,7 +1041,27 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertNil(store.errorMessage)
     }
 
-    func testFootballLaunchLoadsTodayAndYesterdayWithoutFetchingOtherDates() async {
+    func testOpeningNFLWhileLiveFetchesItWaitsForTheSharedBoard() async {
+        let game = makeGame(id: "thanksgiving", status: .scheduled)
+        let response = ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [game])
+        let service = BlockingScoresService(selectedDayOffset: 0, response: response)
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+        let live = Task { await store.refreshVisibleRange() }
+
+        await waitUntil("Expected the Live request's NFL board to be in flight") {
+            store.isFetchingSelectedDay(0)
+        }
+        store.show(.nfl)
+        XCTAssertFalse(store.showsLive)
+        XCTAssertEqual(store.selectedDayOffset, 0)
+        XCTAssertTrue(store.isFetchingSelectedDay(0))
+
+        await service.releaseSelectedDay()
+        await live.value
+        XCTAssertEqual(store.displayedGames(for: [], dayOffset: 0).map(\.id), [game.id])
+    }
+
+    func testFootballPageLoadsTodayAndYesterdayWithoutFetchingOtherDates() async {
         let service = CountingScoresService()
         await service.setResponses([
             .nfl: [

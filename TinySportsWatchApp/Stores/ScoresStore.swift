@@ -63,6 +63,7 @@ final class ScoresStore: ObservableObject {
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
     @Published private var inFlightRefreshes: [ScoreboardKey: Date] = [:]
+    private var boardTasks: [ScoreboardKey: Task<Void, Never>] = [:]
     private var scoreboardDay = Calendar.scoreboard.startOfDay(for: Date())
     private var isActive = false
     private var fetchedAt: [ScoreboardKey: Date] = [:]
@@ -189,7 +190,7 @@ final class ScoresStore: ObservableObject {
         refreshTask?.cancel()
 
         // Scene activation owns startup. Reuse a fresh or in-progress selected board.
-        let shouldRefreshInitially = refreshImmediately && !hasFreshSelectedDayFetch()
+        let shouldRefreshInitially = refreshImmediately && (showsLive || !hasFreshSelectedDayFetch())
 
         refreshTask = Task { [weak self] in
             var shouldRefresh = shouldRefreshInitially
@@ -228,7 +229,14 @@ final class ScoresStore: ObservableObject {
     }
 
     func show(_ league: League) {
+        let wasLive = showsLive
         showsLive = false
+        if wasLive {
+            errorMessage = nil
+            suppressSelectedDayRefresh = true
+            selectedDayOffset = Self.defaultSelectedDayOffset
+            suppressSelectedDayRefresh = false
+        }
 
         // A new league refreshes through selectedLeague.didSet.
         guard league == selectedLeague else {
@@ -322,12 +330,28 @@ final class ScoresStore: ObservableObject {
     func refresh(league: League, dayOffset: Int, showSpinner: Bool = false, force: Bool = false) async {
         rollOverScoreboardDayIfNeeded()
         let key = ScoreboardKey(league: league, dayOffset: dayOffset)
-        let requestDay = scoreboardDay
+        if let existing = boardTasks[key] {
+            // Live and a league page can need the same response. Wait rather than
+            // treating an in-flight board as empty or starting another request.
+            await existing.value
+            return
+        }
 
         guard shouldFetch(key, force: force) else { return }
-
+        let requestDay = scoreboardDay
         inFlightRefreshes[key] = requestDay
+        // The network request survives cancellation of its original UI caller.
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.fetchBoard(key, requestDay: requestDay, showSpinner: showSpinner)
+        }
+        boardTasks[key] = task
+        await task.value
+    }
+
+    private func fetchBoard(_ key: ScoreboardKey, requestDay: Date, showSpinner: Bool) async {
         defer { finishRefresh(key, requestDay: requestDay, showSpinner: showSpinner) }
+        let (league, dayOffset) = (key.league, key.dayOffset)
 
         if showSpinner {
             isLoading = true
@@ -354,7 +378,6 @@ final class ScoresStore: ObservableObject {
     }
 
     private func shouldFetch(_ key: ScoreboardKey, force: Bool) -> Bool {
-        guard inFlightRefreshes[key] == nil else { return false }
         guard !force, let loadedAt = fetchedAt[key] else { return true }
         let ttl = TimeInterval(RefreshPolicy.interval(
             for: games(for: key.league, dayOffset: key.dayOffset),
@@ -366,6 +389,7 @@ final class ScoresStore: ObservableObject {
     private func finishRefresh(_ key: ScoreboardKey, requestDay: Date, showSpinner: Bool) {
         guard inFlightRefreshes[key] == requestDay else { return }
         inFlightRefreshes.removeValue(forKey: key)
+        boardTasks.removeValue(forKey: key)
         if showSpinner { isLoading = false }
     }
 
@@ -379,6 +403,8 @@ final class ScoresStore: ObservableObject {
 
         persistCache()
         scoreboardDay = currentDay
+        boardTasks.values.forEach { $0.cancel() }
+        boardTasks.removeAll()
         inFlightRefreshes.removeAll()
         isLoading = false
         errorMessage = nil
