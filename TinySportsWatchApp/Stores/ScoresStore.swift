@@ -324,29 +324,10 @@ final class ScoresStore: ObservableObject {
         let key = ScoreboardKey(league: league, dayOffset: dayOffset)
         let requestDay = scoreboardDay
 
-        // ponytail: per-day TTL reuses RefreshPolicy tiers so swiping between
-        // just-loaded days skips the network; force paths bypass it.
-        if inFlightRefreshes[key] != nil {
-            return
-        }
-
-        if !force, let loadedAt = fetchedAt[key] {
-            let ttl = TimeInterval(RefreshPolicy.interval(
-                for: games(for: league, dayOffset: dayOffset),
-                dayOffset: dayOffset
-            ))
-            if Date().timeIntervalSince(loadedAt) < ttl {
-                return
-            }
-        }
+        guard shouldFetch(key, force: force) else { return }
 
         inFlightRefreshes[key] = requestDay
-        defer {
-            if inFlightRefreshes[key] == requestDay {
-                inFlightRefreshes.removeValue(forKey: key)
-                if showSpinner { isLoading = false }
-            }
-        }
+        defer { finishRefresh(key, requestDay: requestDay, showSpinner: showSpinner) }
 
         if showSpinner {
             isLoading = true
@@ -370,6 +351,22 @@ final class ScoresStore: ObservableObject {
                 }
             }
         }
+    }
+
+    private func shouldFetch(_ key: ScoreboardKey, force: Bool) -> Bool {
+        guard inFlightRefreshes[key] == nil else { return false }
+        guard !force, let loadedAt = fetchedAt[key] else { return true }
+        let ttl = TimeInterval(RefreshPolicy.interval(
+            for: games(for: key.league, dayOffset: key.dayOffset),
+            dayOffset: key.dayOffset
+        ))
+        return Date().timeIntervalSince(loadedAt) >= ttl
+    }
+
+    private func finishRefresh(_ key: ScoreboardKey, requestDay: Date, showSpinner: Bool) {
+        guard inFlightRefreshes[key] == requestDay else { return }
+        inFlightRefreshes.removeValue(forKey: key)
+        if showSpinner { isLoading = false }
     }
 
     private func isCurrentScoreboardDay(_ day: Date) -> Bool {
