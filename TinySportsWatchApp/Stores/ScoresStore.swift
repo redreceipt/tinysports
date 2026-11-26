@@ -56,7 +56,7 @@ final class ScoresStore: ObservableObject {
     @Published private(set) var showsLive: Bool
     @Published private(set) var boards: [ScoreboardKey: ScoreboardResponse] = [:]
     @Published private(set) var isLoading = false
-    @Published private(set) var errorMessage: String?
+    @Published private var failures: [ScoreboardKey: ScoreFetchFailure] = [:]
 
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
@@ -232,7 +232,6 @@ final class ScoresStore: ObservableObject {
         let wasLive = showsLive
         showsLive = false
         if wasLive {
-            errorMessage = nil
             suppressSelectedDayRefresh = true
             selectedDayOffset = Self.defaultSelectedDayOffset
             suppressSelectedDayRefresh = false
@@ -283,13 +282,16 @@ final class ScoresStore: ObservableObject {
         }
 
         if selectedDayOffset == Self.defaultSelectedDayOffset,
+           hasBoard(for: selectedDayOffset), fetchFailure(for: selectedDayOffset) == nil,
            games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty {
             await refreshFirstAvailableSearchWindow(league: selectedLeague)
 
             guard selectedLeague == self.selectedLeague, selectedDayOffset == self.selectedDayOffset else { return }
         }
 
-        await selectFirstAvailableDayIfNeeded()
+        if hasBoard(for: selectedDayOffset), fetchFailure(for: selectedDayOffset) == nil {
+            await selectFirstAvailableDayIfNeeded()
+        }
     }
 
     private func refreshFirstAvailableSearchWindow(league: League) async {
@@ -357,22 +359,17 @@ final class ScoresStore: ObservableObject {
             isLoading = true
         }
 
-        if isOnScreen(league: league, dayOffset: dayOffset) {
-            errorMessage = nil
-        }
-
         do {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             guard isCurrentScoreboardDay(requestDay) else { return }
             boards[key] = scoreboard
             fetchedAt[key] = Date()
+            failures.removeValue(forKey: key)
         } catch {
             guard isCurrentScoreboardDay(requestDay) else { return }
             if !Self.isCancellation(error) {
                 logger.error("Scores refresh failed: \(String(describing: error), privacy: .public)")
-                if isOnScreen(league: league, dayOffset: dayOffset) {
-                    errorMessage = error.localizedDescription
-                }
+                failures[key] = ScoreFetchFailure(error)
             }
         }
     }
@@ -407,15 +404,11 @@ final class ScoresStore: ObservableObject {
         boardTasks.removeAll()
         inFlightRefreshes.removeAll()
         isLoading = false
-        errorMessage = nil
+        failures.removeAll()
         resetDiscoveredDayOffsets()
         boards.removeAll()
         fetchedAt.removeAll()
         hydrateFromCache(now: now)
-    }
-
-    private func isOnScreen(league: League, dayOffset: Int) -> Bool {
-        showsLive || (league == selectedLeague && dayOffset == selectedDayOffset)
     }
 
     private static func isCancellation(_ error: Error) -> Bool {
@@ -432,6 +425,19 @@ final class ScoresStore: ObservableObject {
         }
 
         return false
+    }
+
+    func fetchFailure(for dayOffset: Int) -> ScoreFetchFailure? {
+        failures[ScoreboardKey(league: selectedLeague, dayOffset: dayOffset)]
+    }
+
+    func hasBoard(for dayOffset: Int) -> Bool {
+        boards[ScoreboardKey(league: selectedLeague, dayOffset: dayOffset)] != nil
+    }
+
+    var liveFetchFailure: ScoreFetchFailure? {
+        let liveFailures = failures.filter { $0.key.dayOffset == 0 || $0.key.dayOffset == -1 }
+        return liveFailures.values.first { $0 == .noInternet } ?? liveFailures.values.first
     }
 
     func isFetchingSelectedDay(_ dayOffset: Int) -> Bool {
@@ -483,8 +489,10 @@ final class ScoresStore: ObservableObject {
     }
 
     var hasLoadedLive: Bool {
-        League.allCases.allSatisfy {
-            boards[ScoreboardKey(league: $0, dayOffset: Self.defaultSelectedDayOffset)] != nil
+        League.allCases.allSatisfy { league in
+            [Self.defaultSelectedDayOffset, Self.defaultPreviousDayOffset].allSatisfy { offset in
+                boards[ScoreboardKey(league: league, dayOffset: offset)] != nil
+            }
         }
     }
 
@@ -647,6 +655,8 @@ final class ScoresStore: ObservableObject {
     private func resolveSelectedEmptyAdjacentDay(league: League, dayOffset: Int) async {
         guard league == selectedLeague,
               dayOffset == selectedDayOffset,
+              hasBoard(for: dayOffset),
+              fetchFailure(for: dayOffset) == nil,
               games(for: league, dayOffset: dayOffset).isEmpty else {
             return
         }
@@ -720,10 +730,6 @@ final class ScoresStore: ObservableObject {
             didFetchDefaultScoreboard = false
             didSearchExtendedPreviousDays = false
             didSearchExtendedFutureDays = false
-
-            if !Self.isCancellation(error), league == selectedLeague {
-                errorMessage = error.localizedDescription
-            }
         }
     }
 

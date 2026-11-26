@@ -245,7 +245,7 @@ final class ScoreStoreTests: XCTestCase {
         let store = ScoresStore(service: throwing, userDefaults: defaults)
 
         XCTAssertEqual(store.games(for: .nfl, dayOffset: 0).count, 1)
-        XCTAssertNil(store.errorMessage)
+        XCTAssertNil(store.fetchFailure(for: 0))
     }
 
     func testStaleSameDayCacheHydratesButPreviousDayDrops() throws {
@@ -1038,7 +1038,7 @@ final class ScoreStoreTests: XCTestCase {
 
         await store.refreshCurrentLeague()
 
-        XCTAssertNil(store.errorMessage)
+        XCTAssertNil(store.fetchFailure(for: 0))
     }
 
     func testOpeningNFLWhileLiveFetchesItWaitsForTheSharedBoard() async {
@@ -1059,6 +1059,32 @@ final class ScoreStoreTests: XCTestCase {
         await service.releaseSelectedDay()
         await live.value
         XCTAssertEqual(store.displayedGames(for: [], dayOffset: 0).map(\.id), [game.id])
+    }
+
+    func testOfflineIsNotTreatedAsAnEmptyNFLScoreboard() async {
+        let service = ThrowingScoresService(error: ScoresServiceError.connectivity(URLError(.notConnectedToInternet)))
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+
+        await store.refreshVisibleRange()
+
+        XCTAssertEqual(store.fetchFailure(for: 0)?.title, "No Internet Connection")
+        XCTAssertEqual(store.fetchFailure(for: -1), .noInternet)
+        XCTAssertFalse(store.hasBoard(for: 0))
+        XCTAssertEqual(store.selectedDayOffset, 0)
+    }
+
+    func testOfflineRefreshKeepsSavedScoresAndTimeoutIsNotCalledOffline() async throws {
+        let defaults = makeIsolatedDefaults()
+        try writeCache([cachedEntry(dayOffset: 0, status: .scheduled, cachedAt: Date())], defaults: defaults)
+        let service = ThrowingScoresService(error: URLError(.networkConnectionLost))
+        let store = ScoresStore(service: service, userDefaults: defaults)
+
+        await store.refreshCurrentLeague()
+
+        XCTAssertEqual(store.fetchFailure(for: 0), .noInternet)
+        XCTAssertEqual(store.games(for: .nfl, dayOffset: 0).count, 1)
+        XCTAssertEqual(ScoreFetchFailure(ScoresServiceError.connectivity(URLError(.timedOut))).title,
+                       "Scores Unavailable")
     }
 
     func testFootballPageLoadsTodayAndYesterdayWithoutFetchingOtherDates() async {

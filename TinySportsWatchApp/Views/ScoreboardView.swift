@@ -33,33 +33,17 @@ struct ScoreboardView: View {
         let liveGames = scoresStore.liveGames(for: favoritesStore.selections)
 
         if !liveGames.isEmpty {
-            List(liveGames) { liveGame in
-                NavigationLink {
-                    GameDetailView(game: liveGame.game, league: liveGame.league)
-                } label: {
-                    GameRowView(
-                        game: liveGame.game,
-                        league: liveGame.league,
-                        favoritesStore: favoritesStore,
-                        highlighted: isFavorite(
-                            liveGame.game, favorites: favoritesStore.favorites(for: liveGame.league)
-                        ),
-                        showsLeague: true
-                    )
+            List {
+                if scoresStore.liveFetchFailure == .noInternet {
+                    Label("Offline · scores may be out of date", systemImage: "wifi.slash")
+                        .font(.caption2)
+                }
+                ForEach(liveGames) { liveGame in
+                    liveGameRow(liveGame)
                 }
             }
-        } else if let errorMessage = scoresStore.errorMessage {
-            ContentUnavailableView {
-                Label("Scores Unavailable", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(errorMessage)
-            } actions: {
-                Button("Try Again") {
-                    Task {
-                        await scoresStore.refreshCurrentLeague()
-                    }
-                }
-            }
+        } else if let failure = scoresStore.liveFetchFailure {
+            unavailable(failure) { await scoresStore.refreshCurrentLeague() }
         } else if !scoresStore.hasLoadedLive {
             ProgressView("Loading scores")
         } else {
@@ -67,6 +51,22 @@ struct ScoreboardView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func liveGameRow(_ liveGame: ScoresStore.LiveGame) -> some View {
+        NavigationLink {
+            GameDetailView(game: liveGame.game, league: liveGame.league)
+        } label: {
+            GameRowView(
+                game: liveGame.game,
+                league: liveGame.league,
+                favoritesStore: favoritesStore,
+                highlighted: isFavorite(
+                    liveGame.game, favorites: favoritesStore.favorites(for: liveGame.league)
+                ),
+                showsLeague: true
+            )
         }
     }
 
@@ -98,25 +98,15 @@ struct ScoreboardView: View {
         let favorites = favoritesStore.favorites(for: scoresStore.selectedLeague)
         let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset)
 
-        if scoresStore.isFetchingSelectedDay(dayOffset), games.isEmpty {
-            VStack {
-                ProgressView("Loading scores")
+        let failure = scoresStore.fetchFailure(for: dayOffset)
+        if games.isEmpty, let failure {
+            unavailable(failure) {
+                await scoresStore.refresh(league: scoresStore.selectedLeague, dayOffset: dayOffset, force: true)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let errorMessage = scoresStore.errorMessage,
-                  dayOffset == scoresStore.selectedDayOffset,
-                  games.isEmpty {
-            ContentUnavailableView {
-                Label("Scores Unavailable", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(errorMessage)
-            } actions: {
-                Button("Try Again") {
-                    Task {
-                        await scoresStore.refreshCurrentLeague()
-                    }
-                }
-            }
+        } else if games.isEmpty, dayOffset == scoresStore.selectedDayOffset,
+                  scoresStore.isFetchingSelectedDay(dayOffset) || !scoresStore.hasBoard(for: dayOffset) {
+            ProgressView("Loading scores")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if games.isEmpty {
             Text(scoresStore.emptyMessage(for: dayOffset))
                 .font(.footnote)
@@ -125,7 +115,26 @@ struct ScoreboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
+                if failure == .noInternet {
+                    Label("Offline · showing saved scores", systemImage: "wifi.slash")
+                        .font(.caption2)
+                }
                 rows(games: games, favorites: favorites)
+            }
+        }
+    }
+
+    private func unavailable(
+        _ failure: ScoreFetchFailure,
+        retry: @escaping @MainActor () async -> Void
+    ) -> some View {
+        ContentUnavailableView {
+            Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "wifi.exclamationmark")
+        } description: {
+            Text(failure.message)
+        } actions: {
+            Button("Try Again") {
+                Task { await retry() }
             }
         }
     }
