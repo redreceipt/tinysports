@@ -167,7 +167,7 @@ final class ScoresStore: ObservableObject {
 
     func setActive(_ isActive: Bool) {
         rollOverScoreboardDayIfNeeded()
-        guard self.isActive != isActive else { return }
+        if self.isActive && isActive { return }
         self.isActive = isActive
 
         guard isActive else {
