@@ -37,7 +37,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          simulator_id="$(xcrun simctl list devices available --json | ruby -rjson -e 'devices = JSON.parse(STDIN.read).fetch("devices").values.flatten; device = devices.find { |candidate| candidate["isAvailable"] && candidate["name"].start_with?("Apple Watch") }; abort("No available Apple Watch simulator") unless device; print device["udid"]')"
+          simulator_id="$(xcrun simctl list devices available --json | ruby -rjson -e 'devices = JSON.parse(STDIN.read).fetch("devices").fetch("com.apple.CoreSimulator.SimRuntime.watchOS-27-0", []); device = devices.find { |candidate| candidate["isAvailable"] && candidate["name"].start_with?("Apple Watch") }; abort("No available watchOS 27.0 Apple Watch simulator") unless device; print device["udid"]')"
           echo "id=${simulator_id}" >> "$GITHUB_OUTPUT"
       - name: Run watchOS unit tests
-        run: xcodebuild test -scheme "TinySports Watch Tests" -destination "platform=watchOS Simulator,id=${{ steps.simulator.outputs.id }}"
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/tinysports-watch-tests.log"
+          if ! xcodebuild test -scheme "TinySports Watch Tests" -destination "platform=watchOS Simulator,id=${{ steps.simulator.outputs.id }}" 2>&1 | tee "$log"; then
+            diagnostic="$(grep -Ei 'error:|failed|ineligible' "$log" | tail -15 | cut -c1-450 || true)"
+            diagnostic="${diagnostic//%/%25}"
+            diagnostic="${diagnostic//$'\n'/%0A}"
+            diagnostic="${diagnostic//$'\r'/%0D}"
+            echo "::error title=TinySports watchOS test failure::${diagnostic:-See the xcodebuild log for details.}"
+            exit 1
+          fi
