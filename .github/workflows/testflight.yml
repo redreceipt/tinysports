@@ -12,6 +12,7 @@ on:
       - "fastlane/**"
       - "Gemfile*"
       - "ci_scripts/**"
+      - ".github/workflows/testflight.yml"
   workflow_dispatch:
     inputs:
       promotion_check:
@@ -33,13 +34,13 @@ concurrency:
 
 jobs:
   upload:
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Select Xcode 26 or later
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -1)" && xcodebuild -version
+      - name: Select Xcode 27 and verify SDKs
+        run: bash ci_scripts/select-xcode-27.sh
       - name: Write App Store Connect API key
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
