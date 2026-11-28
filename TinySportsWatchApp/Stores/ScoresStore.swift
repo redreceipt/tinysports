@@ -15,6 +15,17 @@ final class ScoresStore: ObservableObject {
         var id: String { "\(league.rawValue):\(game.id)" }
     }
 
+    struct PinnedGame: Codable, Identifiable {
+        let league: League
+        let game: GameSummary
+
+        var id: String { "\(league.rawValue):\(game.id)" }
+    }
+
+    @Published private(set) var pinnedGames: [PinnedGame] = []
+    private static let pinsKey = "scores.pinnedGames.v1"
+    @Published private var showsPinnedGames = false
+
     private static let defaultSelectedDayOffset = 0
     private static let defaultPreviousDayOffset = -1
     private static let defaultFutureDayOffsets = Array(1 ... 7)
@@ -96,6 +107,10 @@ final class ScoresStore: ObservableObject {
         self.showsLive = showsLive
         self.showsLeagueSchedule = showsLeagueSchedule
         selectedLeague = Self.loadSelectedLeague(userDefaults: userDefaults)
+        if let data = userDefaults.data(forKey: Self.pinsKey),
+           let pins = try? JSONDecoder().decode([PinnedGame].self, from: data) {
+            pinnedGames = pins
+        }
         hydrateFromCache()
     }
 
@@ -198,8 +213,9 @@ final class ScoresStore: ObservableObject {
         refreshTask?.cancel()
 
         // Scene activation owns startup. Reuse a fresh or in-progress selected board.
-        let shouldRefreshInitially = refreshImmediately && (showsLive || favoriteScheduleLeagues != nil
-            || showsLeagueSchedule || !hasFreshSelectedDayFetch())
+        let overview = showsLive || showsPinnedGames || favoriteScheduleLeagues != nil
+        let shouldRefreshInitially = refreshImmediately
+            && (overview || showsLeagueSchedule || !hasFreshSelectedDayFetch())
 
         refreshTask = Task { [weak self] in
             var shouldRefresh = shouldRefreshInitially
@@ -231,9 +247,10 @@ final class ScoresStore: ObservableObject {
     enum Filter: Hashable {
         case live
         case favorites
+        case pins
         case league(League)
 
-        static let ordered: [Filter] = [.live, .favorites] + League.allCases.map(Self.league)
+        static let ordered: [Filter] = [.live, .favorites, .pins] + League.allCases.map(Self.league)
 
         // Give the native pager real content to reveal on either side, without constructing every list.
         func isNear(_ selected: Filter) -> Bool {
@@ -245,6 +262,7 @@ final class ScoresStore: ObservableObject {
 
     var currentFilter: Filter {
         if showsLive { return .live }
+        if showsPinnedGames { return .pins }
         if favoriteScheduleLeagues != nil { return .favorites }
         return .league(selectedLeague)
     }
@@ -257,12 +275,15 @@ final class ScoresStore: ObservableObject {
             showLive()
         case .favorites:
             showFavorites(leagues: favoriteLeagues)
+        case .pins:
+            showPins()
         case .league(let league):
             show(league)
         }
     }
 
     func showLive() {
+        showsPinnedGames = false
         favoriteScheduleLeagues = nil
         showsLive = true
 
@@ -274,6 +295,7 @@ final class ScoresStore: ObservableObject {
 
     func showFavorites(leagues: Set<League>) {
         guard favoriteScheduleLeagues != leagues else { return }
+        showsPinnedGames = false
         favoriteScheduleLeagues = leagues
         showsLive = false
         if isActive {
@@ -282,7 +304,8 @@ final class ScoresStore: ObservableObject {
     }
 
     func show(_ league: League) {
-        let wasOverview = showsLive || favoriteScheduleLeagues != nil
+        let wasOverview = showsLive || showsPinnedGames || favoriteScheduleLeagues != nil
+        showsPinnedGames = false
         favoriteScheduleLeagues = nil
         showsLive = false
         if wasOverview {
@@ -303,8 +326,77 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    func showPins() {
+        showsLive = false
+        favoriteScheduleLeagues = nil
+        showsPinnedGames = true
+        if isActive { startActiveRefreshLoop(refreshImmediately: true) }
+    }
+
+    func isPinned(_ game: GameSummary, league: League) -> Bool {
+        pinnedGames.contains { $0.league == league && $0.game.id == game.id }
+    }
+
+    func togglePin(_ game: GameSummary, league: League) {
+        if let index = pinnedGames.firstIndex(where: { $0.league == league && $0.game.id == game.id }) {
+            pinnedGames.remove(at: index)
+        } else {
+            let key = ScoreboardKey(league: league, dayOffset: dayOffset(for: game.startTime))
+            let latest = boards[key]?.games.first { $0.id == game.id } ?? game
+            pinnedGames.insert(PinnedGame(league: league, game: latest), at: 0)
+        }
+        persistPins()
+    }
+
+    private func persistPins() {
+        if let data = try? JSONEncoder().encode(pinnedGames) {
+            userDefaults.set(data, forKey: Self.pinsKey)
+        }
+    }
+
+    private func updatePins(from board: ScoreboardResponse, league: League) {
+        guard !pinnedGames.isEmpty, board.league == league else { return }
+        var updated = pinnedGames
+        for index in updated.indices where updated[index].league == league {
+            let previous = updated[index].game
+            guard let game = board.games.first(where: { $0.id == previous.id }), game != previous else { continue }
+            // The same game can land in two boards during the midnight crossover.
+            // Do not let a delayed scheduled/live response undo its completed state.
+            guard !(previous.status == .final && game.status != .final),
+                  !(previous.status == .live && game.status == .scheduled) else { continue }
+            updated[index] = PinnedGame(league: league, game: game)
+        }
+        if updated.map(\.game) != pinnedGames.map(\.game) {
+            pinnedGames = updated
+            persistPins()
+        }
+    }
+
+    private var pinnedRefreshKeys: Set<ScoreboardKey> {
+        Set(pinnedGames.compactMap { pin in
+            let offset = dayOffset(for: pin.game.startTime)
+            guard pin.game.status != .final, (-1 ... 14).contains(offset) else { return nil }
+            return ScoreboardKey(league: pin.league, dayOffset: offset)
+        })
+    }
+
+    var pinnedFetchFailure: ScoreFetchFailure? {
+        let keys = pinnedRefreshKeys
+        let relevant = failures.filter { keys.contains($0.key) }
+        return relevant.values.first { $0 == .noInternet } ?? relevant.values.first
+    }
+
+    func refreshPinnedGames(force: Bool = false) async {
+        rollOverScoreboardDayIfNeeded()
+        for key in pinnedRefreshKeys {
+            guard !Task.isCancelled else { return }
+            await refresh(league: key.league, dayOffset: key.dayOffset, force: force)
+        }
+    }
+
     func refreshCurrentLeague() async {
         rollOverScoreboardDayIfNeeded()
+        if showsPinnedGames { return await refreshPinnedGames() }
         if showsLive {
             return await refreshLive()
         }
@@ -322,6 +414,7 @@ final class ScoresStore: ObservableObject {
 
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
         rollOverScoreboardDayIfNeeded()
+        if showsPinnedGames { return await refreshPinnedGames() }
         if showsLive {
             return await refreshLive()
         }
@@ -491,6 +584,7 @@ final class ScoresStore: ObservableObject {
             let scoreboard = try await service.fetchScores(for: league, dayOffset: dayOffset)
             guard isCurrentScoreboardDay(requestDay) else { return }
             boards[key] = scoreboard
+            updatePins(from: scoreboard, league: league)
             fetchedAt[key] = Date()
             failures.removeValue(forKey: key)
         } catch {
@@ -580,6 +674,12 @@ final class ScoresStore: ObservableObject {
     }
 
     func activeRefreshIntervalSeconds(referenceDate: Date = Date()) -> Int {
+        if showsPinnedGames {
+            return pinnedGames.map {
+                Self.activeRefreshIntervalSeconds(for: [$0.game], dayOffset: dayOffset(for: $0.game.startTime),
+                                                  referenceDate: referenceDate)
+            }.min() ?? RefreshPolicy.quietIntervalSeconds
+        }
         if showsLive {
             return RefreshPolicy.liveIntervalSeconds
         }
@@ -868,6 +968,7 @@ final class ScoresStore: ObservableObject {
     }
 
     private func cache(scoreboard: ScoreboardResponse, for league: League) {
+        updatePins(from: scoreboard, league: league)
         let gamesByDayOffset = Dictionary(grouping: scoreboard.games) { game in
             dayOffset(for: game.startTime)
         }

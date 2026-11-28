@@ -46,6 +46,8 @@ struct ScoreboardView: View {
                 liveContent
             case .favorites:
                 favoriteContent
+            case .pins:
+                pinnedContent
             case .league(let league):
                 dayPager(for: league)
             }
@@ -55,6 +57,7 @@ struct ScoreboardView: View {
     }
 
     private var scoreboardTitle: String {
+        if scoresStore.currentFilter == .pins { return "Pinned Games" }
         if scoresStore.showsLive { return "Live" }
         if scoresStore.favoriteScheduleLeagues != nil { return "Favorites" }
         return scoresStore.title(for: scoresStore.selectedDayOffset)
@@ -123,9 +126,46 @@ struct ScoreboardView: View {
         }
     }
 
+    @ViewBuilder
+    private var pinnedContent: some View {
+        if scoresStore.pinnedGames.isEmpty {
+            Text("Open a game and tap the pin to keep it here.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List {
+                if let failure = scoresStore.pinnedFetchFailure {
+                    Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "exclamationmark.circle")
+                        .font(.caption2)
+                }
+                ForEach(scoresStore.pinnedGames) { pin in
+                    overviewGameRow(.init(league: pin.league, game: pin.game))
+                }
+            }
+            .refreshable { await scoresStore.refreshPinnedGames(force: true) }
+        }
+    }
+
+    private func gameDetail(_ game: GameSummary, league: League) -> some View {
+        let pinned = scoresStore.isPinned(game, league: league)
+        return GameDetailView(game: game, league: league)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        scoresStore.togglePin(game, league: league)
+                    } label: {
+                        Image(systemName: pinned ? "pin.fill" : "pin")
+                            .accessibilityLabel(pinned ? "Unpin Game" : "Pin Game")
+                    }
+                }
+            }
+    }
+
     private func overviewGameRow(_ liveGame: ScoresStore.LiveGame) -> some View {
         NavigationLink {
-            GameDetailView(game: liveGame.game, league: liveGame.league)
+            gameDetail(liveGame.game, league: liveGame.league)
         } label: {
             GameRowView(
                 game: liveGame.game,
@@ -134,7 +174,8 @@ struct ScoreboardView: View {
                 highlighted: isFavorite(
                     liveGame.game, favorites: favoritesStore.favorites(for: liveGame.league)
                 ),
-                showsLeague: true
+                showsLeague: true,
+                pinned: scoresStore.isPinned(liveGame.game, league: liveGame.league)
             )
         }
     }
@@ -223,13 +264,14 @@ struct ScoreboardView: View {
     private func rows(games: [GameSummary], favorites: Set<String>, league: League) -> some View {
         ForEach(games) { game in
             NavigationLink {
-                GameDetailView(game: game, league: league)
+                gameDetail(game, league: league)
             } label: {
                 GameRowView(
                     game: game,
                     league: league,
                     favoritesStore: favoritesStore,
-                    highlighted: isFavorite(game, favorites: favorites)
+                    highlighted: isFavorite(game, favorites: favorites),
+                    pinned: scoresStore.isPinned(game, league: league)
                 )
             }
         }
@@ -246,6 +288,7 @@ private struct GameRowView: View {
     @ObservedObject var favoritesStore: FavoritesStore
     let highlighted: Bool
     var showsLeague = false
+    var pinned = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -264,6 +307,12 @@ private struct GameRowView: View {
                         .foregroundStyle(BrandPalette.accent)
                 }
 
+                if pinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption2)
+                        .foregroundStyle(BrandPalette.accent)
+                        .accessibilityLabel("Pinned")
+                }
                 if showsLeague {
                     Text(league.title)
                         .font(.caption2.weight(.semibold))
@@ -390,11 +439,15 @@ private struct ScoreboardMenuView: View {
                     dismiss()
                 }
 
+                menuRow(title: "Pinned Games", isSelected: scoresStore.currentFilter == .pins) {
+                    scoresStore.showPins()
+                    dismiss()
+                }
+
                 ForEach(League.allCases) { league in
                     menuRow(
                         title: league.title,
-                        isSelected: !scoresStore.showsLive && scoresStore.favoriteScheduleLeagues == nil
-                            && scoresStore.selectedLeague == league
+                        isSelected: scoresStore.currentFilter == .league(league)
                     ) {
                         scoresStore.show(league)
                         dismiss()

@@ -80,6 +80,8 @@ private struct PhoneScoreboard: View {
                 liveBoard
             case .favorites:
                 scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
+            case .pins:
+                pinnedBoard
             case .league(let league):
                 scheduleBoard(leagues: [league], onlyFavorites: false)
             }
@@ -89,6 +91,7 @@ private struct PhoneScoreboard: View {
     }
 
     private var boardTitle: String {
+        if scores.currentFilter == .pins { return "Pinned Games" }
         if scores.showsLive { return "Live" }
         if scores.favoriteScheduleLeagues != nil { return "Favorites" }
         return scores.selectedLeague.title
@@ -104,10 +107,10 @@ private struct PhoneScoreboard: View {
             menuItem("Favorites", selected: scores.favoriteScheduleLeagues != nil) {
                 scores.showFavorites(leagues: favoriteLeagues)
             }
+            menuItem("Pinned Games", selected: scores.currentFilter == .pins) { scores.showPins() }
             Section("Leagues") {
                 ForEach(League.allCases) { league in
-                    let selected = !scores.showsLive && scores.favoriteScheduleLeagues == nil
-                        && scores.selectedLeague == league
+                    let selected = scores.currentFilter == .league(league)
                     menuItem(league.title, selected: selected) {
                         scores.show(league)
                     }
@@ -193,6 +196,25 @@ private struct PhoneScoreboard: View {
         }
     }
 
+    @ViewBuilder
+    private var pinnedBoard: some View {
+        if scores.pinnedGames.isEmpty {
+            emptyBoard("No pinned games", description: "Open a game or press and hold a score to pin it.",
+                       showsLiveShortcut: true)
+        } else {
+            List {
+                if let failure = scores.pinnedFetchFailure {
+                    statusNotice(failure, isLive: true)
+                }
+                ForEach(scores.pinnedGames) { pin in
+                    gameLink(pin.game, league: pin.league, showsLeague: true)
+                }
+            }
+            .listStyle(.plain)
+            .refreshable { await scores.refreshPinnedGames(force: true) }
+        }
+    }
+
     private func gameLink(_ game: GameSummary, league: League, showsLeague: Bool) -> some View {
         let followed = favorites.favorites(for: league)
         let highlighted = followed.contains(game.awayTeam.id) || followed.contains(game.homeTeam.id)
@@ -201,19 +223,33 @@ private struct PhoneScoreboard: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            pinAction(game, league: league)
                             followingAction(game.awayTeam, league: league)
                             followingAction(game.homeTeam, league: league)
                         } label: {
-                            Label("Follow teams", systemImage: highlighted ? "star.fill" : "star")
+                            Label("Game actions", systemImage: "ellipsis.circle")
                         }
                     }
                 }
         } label: {
-            PhoneGameRow(game: game, league: league, showsLeague: showsLeague, highlighted: highlighted)
+            PhoneGameRow(
+                game: game, league: league, showsLeague: showsLeague, highlighted: highlighted,
+                pinned: scores.isPinned(game, league: league)
+            )
         }
         .contextMenu {
+            pinAction(game, league: league)
             followingAction(game.awayTeam, league: league)
             followingAction(game.homeTeam, league: league)
+        }
+    }
+
+    private func pinAction(_ game: GameSummary, league: League) -> some View {
+        let pinned = scores.isPinned(game, league: league)
+        return Button {
+            scores.togglePin(game, league: league)
+        } label: {
+            Label(pinned ? "Unpin Game" : "Pin Game", systemImage: pinned ? "pin.slash" : "pin")
         }
     }
 
@@ -277,6 +313,7 @@ private struct PhoneGameRow: View {
     let league: League
     let showsLeague: Bool
     let highlighted: Bool
+    let pinned: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -288,6 +325,11 @@ private struct PhoneGameRow: View {
                     Image(systemName: "star.fill")
                         .foregroundStyle(BrandPalette.accent)
                         .accessibilityLabel("Favorite")
+                }
+                if pinned {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(BrandPalette.accent)
+                        .accessibilityLabel("Pinned")
                 }
                 if showsLeague {
                     Text(league.title)
