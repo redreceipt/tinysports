@@ -577,6 +577,49 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
+
+    func testScheduleSectionsIncludeFavoritesAcrossLeaguesAndStatuses() async {
+        let favorite = TeamScore(id: "fav", name: "Favorite", abbreviation: "FAV", score: 1)
+        let opponent = TeamScore(id: "other", name: "Other", abbreviation: "OTH", score: 0)
+        let game = { (id: String, status: GameStatus, followed: Bool) in
+            GameSummary(id: id, status: status, startTime: Date(timeIntervalSince1970: 1),
+                        displayClock: "", homeTeam: followed ? favorite : opponent, awayTeam: opponent)
+        }
+        let service = StubScoresService(responses: [
+            .nfl: [
+                0: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [
+                    game("live", .live, true), game("ignored", .scheduled, false)
+                ]),
+                -1: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [
+                    game("final", .final, true), game("live", .live, true)
+                ])
+            ],
+            .nba: [
+                1: ScoreboardResponse(league: .nba, updatedAt: Date(), games: [game("tomorrow", .scheduled, true)])
+            ]
+        ])
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults())
+        await store.refreshSchedule(leagues: [.nfl, .nba], offsets: [-1, 0, 1])
+        let sections = store.scheduleSections(leagues: [.nfl, .nba], favorites: [.nfl: ["fav"], .nba: ["fav"]])
+        XCTAssertEqual(sections.map(\.offset), [0, 1, -1])
+        XCTAssertEqual(sections.flatMap(\.games).map(\.id), ["nfl:live", "nba:tomorrow", "nfl:final"])
+        XCTAssertEqual(store.scheduleSections(leagues: [.nfl]).flatMap(\.games).count, 3)
+    }
+
+    func testFavoritesFetchOnlyLeaguesWithFollowedTeams() async {
+        let service = CountingScoresService()
+        let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+        store.showFavorites(leagues: [.cfb])
+        await store.refreshVisibleRange()
+
+        XCTAssertFalse(store.showsLive)
+        XCTAssertTrue(store.hasLoadedSchedule(leagues: [.cfb]))
+        let cfbCount = await service.totalCount(for: .cfb)
+        let nflCount = await service.totalCount(for: .nfl)
+        XCTAssertEqual(cfbCount, ScoresStore.scheduleOffsets.count)
+        XCTAssertEqual(nflCount, 0)
+    }
+
     func testLiveGamesSortByExcitementAfterFavorites() async {
         var dull = makeGame(id: "dull", status: .live, startTime: Date(timeIntervalSince1970: 1))
         dull.excitement = 0.2

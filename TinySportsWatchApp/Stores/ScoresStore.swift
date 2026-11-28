@@ -54,6 +54,8 @@ final class ScoresStore: ObservableObject {
         }
     }
     @Published private(set) var showsLive: Bool
+    @Published private(set) var favoriteScheduleLeagues: Set<League>?
+    private let showsLeagueSchedule: Bool
     @Published private(set) var boards: [ScoreboardKey: ScoreboardResponse] = [:]
     @Published private(set) var isLoading = false
     @Published private var failures: [ScoreboardKey: ScoreFetchFailure] = [:]
@@ -83,10 +85,16 @@ final class ScoresStore: ObservableObject {
         let cachedAt: Date
     }
 
-    init(service: ScoresFetching, userDefaults: UserDefaults = .standard, showsLive: Bool = false) {
+    init(
+        service: ScoresFetching,
+        userDefaults: UserDefaults = .standard,
+        showsLive: Bool = false,
+        showsLeagueSchedule: Bool = false
+    ) {
         self.service = service
         self.userDefaults = userDefaults
         self.showsLive = showsLive
+        self.showsLeagueSchedule = showsLeagueSchedule
         selectedLeague = Self.loadSelectedLeague(userDefaults: userDefaults)
         hydrateFromCache()
     }
@@ -190,7 +198,8 @@ final class ScoresStore: ObservableObject {
         refreshTask?.cancel()
 
         // Scene activation owns startup. Reuse a fresh or in-progress selected board.
-        let shouldRefreshInitially = refreshImmediately && (showsLive || !hasFreshSelectedDayFetch())
+        let shouldRefreshInitially = refreshImmediately && (showsLive || favoriteScheduleLeagues != nil
+            || showsLeagueSchedule || !hasFreshSelectedDayFetch())
 
         refreshTask = Task { [weak self] in
             var shouldRefresh = shouldRefreshInitially
@@ -220,6 +229,7 @@ final class ScoresStore: ObservableObject {
     }
 
     func showLive() {
+        favoriteScheduleLeagues = nil
         showsLive = true
 
         Task {
@@ -228,10 +238,20 @@ final class ScoresStore: ObservableObject {
         }
     }
 
-    func show(_ league: League) {
-        let wasLive = showsLive
+    func showFavorites(leagues: Set<League>) {
+        guard favoriteScheduleLeagues != leagues else { return }
+        favoriteScheduleLeagues = leagues
         showsLive = false
-        if wasLive {
+        if isActive {
+            startActiveRefreshLoop(refreshImmediately: true)
+        }
+    }
+
+    func show(_ league: League) {
+        let wasOverview = showsLive || favoriteScheduleLeagues != nil
+        favoriteScheduleLeagues = nil
+        showsLive = false
+        if wasOverview {
             suppressSelectedDayRefresh = true
             selectedDayOffset = Self.defaultSelectedDayOffset
             suppressSelectedDayRefresh = false
@@ -255,6 +275,13 @@ final class ScoresStore: ObservableObject {
             return await refreshLive()
         }
 
+        if let leagues = favoriteScheduleLeagues {
+            return await refreshSchedule(leagues: leagues, offsets: [0, -1])
+        }
+        if showsLeagueSchedule {
+            return await refreshSchedule(leagues: [selectedLeague], offsets: [0, -1])
+        }
+
         let needsSpinner = games(for: selectedLeague, dayOffset: selectedDayOffset).isEmpty
         await refresh(league: selectedLeague, dayOffset: selectedDayOffset, showSpinner: needsSpinner, force: true)
     }
@@ -263,6 +290,13 @@ final class ScoresStore: ObservableObject {
         rollOverScoreboardDayIfNeeded()
         if showsLive {
             return await refreshLive()
+        }
+
+        if let leagues = favoriteScheduleLeagues {
+            return await refreshSchedule(leagues: leagues)
+        }
+        if showsLeagueSchedule {
+            return await refreshSchedule(leagues: [selectedLeague])
         }
 
         let selectedLeague = selectedLeague
@@ -291,6 +325,66 @@ final class ScoresStore: ObservableObject {
 
         if hasBoard(for: selectedDayOffset), fetchFailure(for: selectedDayOffset) == nil {
             await selectFirstAvailableDayIfNeeded()
+        }
+    }
+
+    nonisolated static let scheduleOffsets = Array(0 ... 7) + [-1]
+
+    struct ScheduleSection: Identifiable {
+        let offset: Int
+        let games: [LiveGame]
+
+        var id: Int { offset }
+    }
+
+    func refreshSchedule(
+        leagues: Set<League>,
+        offsets: [Int] = ScoresStore.scheduleOffsets,
+        force: Bool = false
+    ) async {
+        rollOverScoreboardDayIfNeeded()
+        // Stage requests by date so today's games land first and fan-out stays bounded.
+        for offset in offsets {
+            guard !Task.isCancelled else { return }
+            await withTaskGroup(of: Void.self) { group in
+                for league in leagues {
+                    group.addTask { [weak self] in
+                        await self?.refresh(league: league, dayOffset: offset, force: force)
+                    }
+                }
+            }
+        }
+    }
+
+    func scheduleSections(leagues: Set<League>, favorites: [League: Set<String>]? = nil) -> [ScheduleSection] {
+        var seen = Set<String>()
+        return Self.scheduleOffsets.compactMap { offset in
+            var rows: [LiveGame] = []
+            for league in League.allCases where leagues.contains(league) {
+                for game in games(for: league, dayOffset: offset) {
+                    if let favorites {
+                        let teams = favorites[league, default: []]
+                        guard teams.contains(game.awayTeam.id) || teams.contains(game.homeTeam.id) else { continue }
+                    }
+                    let row = LiveGame(league: league, game: game)
+                    if seen.insert(row.id).inserted { rows.append(row) }
+                }
+            }
+            rows.sort { $0.game.startTime == $1.game.startTime ? $0.id < $1.id : $0.game.startTime < $1.game.startTime }
+            return rows.isEmpty ? nil : ScheduleSection(offset: offset, games: rows)
+        }
+    }
+
+    func scheduleFetchFailure(leagues: Set<League>) -> ScoreFetchFailure? {
+        let relevant = failures.filter {
+            leagues.contains($0.key.league) && Self.scheduleOffsets.contains($0.key.dayOffset)
+        }
+        return relevant.values.first { $0 == .noInternet } ?? relevant.values.first
+    }
+
+    func hasLoadedSchedule(leagues: Set<League>) -> Bool {
+        leagues.allSatisfy { league in
+            Self.scheduleOffsets.allSatisfy { boards[ScoreboardKey(league: league, dayOffset: $0)] != nil }
         }
     }
 
@@ -454,6 +548,12 @@ final class ScoresStore: ObservableObject {
     func activeRefreshIntervalSeconds(referenceDate: Date = Date()) -> Int {
         if showsLive {
             return RefreshPolicy.liveIntervalSeconds
+        }
+        if let leagues = favoriteScheduleLeagues {
+            return leagues.map {
+                Self.activeRefreshIntervalSeconds(for: games(for: $0, dayOffset: 0), dayOffset: 0,
+                                                  referenceDate: referenceDate)
+            }.min() ?? RefreshPolicy.quietIntervalSeconds
         }
 
         return Self.activeRefreshIntervalSeconds(
