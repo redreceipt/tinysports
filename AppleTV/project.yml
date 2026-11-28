@@ -1,0 +1,40 @@
+name: TinySportsTV
+options:
+  bundleIdPrefix: com.redreceipt
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+targets:
+  TinySportsTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: TinySportsTV/TinySportsTVApp.swift
+      - path: ../TinySportsWatchApp/Models/ScoreModels.swift
+      - path: ../TinySportsWatchApp/Models/TeamCatalog.swift
+      - path: ../TinySportsWatchApp/Services/APIClient.swift
+      - path: ../TinySportsWatchApp/Stores/ScoresStore.swift
+      - path: ../TinySportsWatchApp/Support/AppConfiguration.swift
+      - path: ../TinySportsWatchApp/Support/BrandPalette.swift
+      - path: ../TinySportsWatchApp/Support/MockData.swift
+      - path: ../TinySportsWatchApp/Support/RefreshPolicy.swift
+    configFiles:
+      Debug: ../Config/Release.xcconfig
+      Release: ../Config/Release.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: TinySportsTV
+        PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports.tv
+        GENERATE_INFOPLIST_FILE: false
+        INFOPLIST_FILE: TinySportsTV/Info.plist
+        TARGETED_DEVICE_FAMILY: "3"
+schemes:
+  TinySportsTV:
+    build:
+      targets:
+        TinySportsTV: all
