@@ -21,6 +21,7 @@ struct TinySportsApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView(scoresStore: scoresStore, favoritesStore: favoritesStore, gameNotifications: gameNotifications)
+                .modifier(CloudSettingsSyncModifier(favorites: favoritesStore, scores: scoresStore))
                 .task(id: GameNotificationStore.RefreshKey(
                     active: scenePhase == .active, enabled: gameNotifications.isEnabled,
                     favorites: favoritesStore.selections

@@ -55,6 +55,7 @@ private struct PhoneScoreboard: View {
                 }
             }
         }
+        .modifier(CloudSettingsSyncModifier(favorites: favorites, scores: scores))
         .onChange(of: scenePhase, initial: true) { _, phase in
             scores.setActive(phase == .active)
         }

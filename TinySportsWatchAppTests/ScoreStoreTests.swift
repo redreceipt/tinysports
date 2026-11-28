@@ -605,6 +605,57 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(store.scheduleSections(leagues: [.nfl]).flatMap(\.games).count, 3)
     }
 
+    func testCloudMergeCombinesIndependentFavoritesAndKeepsDeletes() throws {
+        typealias Doc = CloudSettingsDocument
+        let a = Doc.Favorite(league: .cfb, teamID: "CLEM", name: "Clemson")
+        let b = Doc.Favorite(league: .nfl, teamID: "BUF", name: "Buffalo Bills")
+        var local = Doc()
+        var remote = Doc()
+        local.favorites[a.id] = .init(value: a, editedAt: Date(timeIntervalSince1970: 10), device: "phone")
+        remote.favorites[b.id] = .init(value: b, editedAt: Date(timeIntervalSince1970: 20), device: "watch")
+        var merged = local.merged(with: remote)
+        XCTAssertEqual(Set(merged.favorites.values.compactMap { $0.value?.id }), [a.id, b.id])
+        remote.favorites[a.id] = .init(value: nil, editedAt: Date(timeIntervalSince1970: 30), device: "watch")
+        merged = merged.merged(with: remote)
+        XCTAssertNil(merged.favorites[a.id]?.value)
+        XCTAssertEqual(try JSONDecoder().decode(Doc.self, from: JSONEncoder().encode(merged)), merged)
+        XCTAssertEqual(merged.merged(with: local), merged)
+    }
+
+    func testCloudPinsRemoveAndPreserveOrderWithoutResurrectingUnpinnedGame() {
+        typealias Doc = CloudSettingsDocument
+        let game = makeGame(id: "shared", status: .live, startTime: Date(timeIntervalSince1970: 2))
+        let nfl = Doc.Pin(league: .nfl, game: game)
+        let cfb = Doc.Pin(league: .cfb, game: game)
+        var local = Doc()
+        var remote = Doc()
+        let first = Date(timeIntervalSince1970: 10)
+        let second = Date(timeIntervalSince1970: 20)
+        local.pins["nfl:shared"] = .init(value: nfl, editedAt: first, device: "phone")
+        local.pins["cfb:shared"] = .init(value: cfb, editedAt: second, device: "watch")
+        XCTAssertEqual(local.activePins.map(\.league), [.cfb, .nfl])
+        remote.pins["nfl:shared"] = .init(value: nil, editedAt: first, device: "watch")
+        XCTAssertEqual(local.merged(with: remote).activePins.map(\.league), [.cfb])
+        XCTAssertEqual(remote.merged(with: local).activePins.map(\.league), [.cfb])
+    }
+
+    func testCloudPreferencesApplyWithoutSendingEventsOrChangingCurrentBoard() {
+        let defaults = makeIsolatedDefaults()
+        let favorites = FavoritesStore(userDefaults: defaults)
+        let scores = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+        favorites.onCloudFavoriteChange = { _, _, _, _ in XCTFail("Remote import should not echo") }
+        scores.onCloudPinChange = { _, _, _ in XCTFail("Remote import should not echo") }
+        scores.onCloudLeagueChange = { _ in XCTFail("Remote import should not echo") }
+        favorites.applyCloudFavorites([.init(league: .cfb, teamID: "CLEM", name: "Clemson")])
+        XCTAssertTrue(favorites.isFavorite(teamID: "CLEM", in: .cfb))
+        XCTAssertEqual(favorites.favoriteName(for: "CLEM", in: .cfb), "Clemson")
+        scores.applyCloudPins([.init(league: .nfl, game: makeGame(status: .live, dayOffset: 0))])
+        XCTAssertEqual(scores.pinnedGames.count, 1)
+        scores.applyCloudLeague(.nba)
+        XCTAssertEqual(scores.currentFilter, .league(.nfl))
+        XCTAssertEqual(defaults.string(forKey: "scores.selectedLeague"), League.nba.rawValue)
+    }
+
     func testNativePagerOrderAndAdjacentContent() {
         typealias Filter = ScoresStore.Filter
         XCTAssertEqual(Filter.ordered, [.live, .favorites, .pins] + League.allCases.map(Filter.league))

@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C10D510C0000000000000002 /* CloudSettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10D510C0000000000000001 /* CloudSettingsSync.swift */; };
+		C10D510C0000000000000003 /* CloudSettingsSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10D510C0000000000000001 /* CloudSettingsSync.swift */; };
 		049E11105EF634DA5029408D /* GameNotificationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5208105FA7E242699907A1A /* GameNotificationStore.swift */; };
 		125DEF90C4D693075028D383 /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030D8F2E17BA1F0E87F93D07 /* MockData.swift */; };
 		4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3426990445292B337784E065 /* ScoreboardView.swift */; };
@@ -98,6 +100,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		C10D510C0000000000000001 /* CloudSettingsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinySportsWatchApp/Stores/CloudSettingsSync.swift; sourceTree = SOURCE_ROOT; };
 		030D8F2E17BA1F0E87F93D07 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
 		04CBC67D42ABA6DC9A49156D /* TinySports.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TinySports.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		10ED736E88AE04E73BB5967F /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
@@ -135,6 +138,7 @@
 			isa = PBXGroup;
 			children = (
 				D5A6C01DEC0DE1907A000001 /* TinySportsPhoneApp.swift */,
+				C10D510C0000000000000001 /* CloudSettingsSync.swift */,
 				AC7A1100000000000000000b /* GameActivityAttributes.swift */,
 				AC7A1100000000000000000c /* TinySportsActivityWidget.swift */,
 				AC7A1100000000000000000d /* CarPlayScoreView.swift */,
@@ -413,6 +417,7 @@
 				D5A6C01DEC0DE1907A00000F /* BrandPalette.swift in Sources */,
 				D5A6C01DEC0DE1907A000010 /* MockData.swift in Sources */,
 				D5A6C01DEC0DE1907A000011 /* ScoresStore.swift in Sources */,
+				C10D510C0000000000000002 /* CloudSettingsSync.swift in Sources */,
 				D5A6C01DEC0DE1907A000012 /* RefreshPolicy.swift in Sources */,
 				D5A6C01DEC0DE1907A000013 /* FavoritesStore.swift in Sources */,
 				D5A6C01DEC0DE1907A000014 /* GameNotificationStore.swift in Sources */,
@@ -438,6 +443,7 @@
 				BB4447CBFBA5BCB94D36628D /* ScoreModels.swift in Sources */,
 				4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */,
 				F8D9E2DEA131600E643D7E1E /* ScoresStore.swift in Sources */,
+				C10D510C0000000000000003 /* CloudSettingsSync.swift in Sources */,
 				60AF7F679EB90883E5F8A98C /* TeamCatalog.swift in Sources */,
 				B628E8BFBC6431C1D99E1404 /* TinySportsApp.swift in Sources */,
 			);
@@ -559,6 +565,7 @@
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsWatchApp/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Config/CloudSettings.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports.watchkitapp;
 				PRODUCT_MODULE_NAME = TinySports;
 				PRODUCT_NAME = "TinySports Watch";
@@ -580,6 +587,7 @@
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsWatchApp/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Config/CloudSettings.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redreceipt.tinysports.watchkitapp;
 				PRODUCT_MODULE_NAME = TinySports;
 				PRODUCT_NAME = "TinySports Watch";
@@ -602,6 +610,7 @@
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsiOS/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Config/CloudSettings.entitlements;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -627,6 +636,7 @@
 				DEVELOPMENT_TEAM = 3GY3KC5KC7;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TinySportsiOS/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Config/CloudSettings.entitlements;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

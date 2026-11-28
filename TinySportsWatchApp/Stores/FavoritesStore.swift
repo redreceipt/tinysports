@@ -13,6 +13,7 @@ final class FavoritesStore: ObservableObject {
     @Published private(set) var favoriteNames: [String: String]
 
     private let userDefaults: UserDefaults
+    var onCloudFavoriteChange: ((League, String, String?, Bool) -> Void)?
 
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
@@ -81,6 +82,24 @@ final class FavoritesStore: ObservableObject {
         }
 
         persist(values, for: league)
+        onCloudFavoriteChange?(league, teamID, favoriteName(for: teamID, in: league), selected)
+    }
+
+    func applyCloudFavorites(_ entries: [CloudSettingsDocument.Favorite]) {
+        let byLeague = Dictionary(grouping: entries, by: \.league)
+        for league in League.allCases {
+            let ids = Set((byLeague[league] ?? []).map(\.teamID))
+            if favorites(for: league) != ids { persist(ids, for: league) }
+        }
+
+        var names: [String: String] = [:]
+        for entry in entries {
+            if let name = entry.name { names[entry.id] = name }
+        }
+        if names != favoriteNames {
+            favoriteNames = names
+            userDefaults.set(names, forKey: "favorites.names")
+        }
     }
 
     private func persist(_ favorites: Set<String>, for league: League) {
