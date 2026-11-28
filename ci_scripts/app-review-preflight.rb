@@ -41,10 +41,12 @@ Tempfile.create(["asc-preflight", ".p8"]) do |key|
     train = trains[build.dig("relationships", "preReleaseVersion", "data", "id")]
     notice("Build #{train} (#{attrs['version']}): #{attrs['processingState']}, uploaded #{attrs['uploadedDate']}")
   end
-  versions.fetch("data").first(2).each do |version|
+  versions.fetch("data").select { |v| v.dig("attributes", "versionString") == "0.12.0" }.each do |version|
     number = version.dig("attributes", "versionString")
     locals = get("appStoreVersions/#{version.fetch('id')}/appStoreVersionLocalizations", token)
+    notice("Localizations for #{number}: #{locals.fetch('data').length}")
     locals.fetch("data").each do |locale|
+      notice("Locale #{locale.dig('attributes', 'locale')}: release notes #{!locale.dig('attributes', 'whatsNew').to_s.empty?}, support URL #{!locale.dig('attributes', 'supportUrl').to_s.empty?}")
       sets = get("appStoreVersionLocalizations/#{locale.fetch('id')}/appScreenshotSets", token,
                  "include" => "appScreenshots")
       summary = sets.fetch("data").map do |set|
