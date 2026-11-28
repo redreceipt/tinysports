@@ -4,9 +4,15 @@ import SwiftUI
 struct TinySportsPhoneApp: App {
     var body: some Scene {
         WindowGroup {
-            PhoneScoreboard(service: RemoteScoresService(baseURL: AppConfiguration.apiBaseURL))
+            PhoneScoreboard(service: scoresService)
                 .tint(BrandPalette.accent)
         }
+    }
+    private var scoresService: any ScoresFetching {
+        if ProcessInfo.processInfo.environment["TINYSPORTS_SCREENSHOTS"] == "1" {
+            return PreviewScoresService()
+        }
+        return RemoteScoresService(baseURL: AppConfiguration.apiBaseURL)
     }
 }
 
