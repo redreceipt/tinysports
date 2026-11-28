@@ -29,18 +29,9 @@ Tempfile.create(["asc-preflight", ".p8"]) do |key|
     key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"), filepath: key.path
   )
   versions = get("apps/6762064332/appStoreVersions", token, "filter[platform]" => "IOS", "limit" => 8)
-  versions.fetch("data").first(5).each do |version|
-    attrs = version.fetch("attributes")
-    notice("Store version #{attrs['versionString']}: #{attrs['appVersionState']}, release #{attrs['releaseType']}")
-  end
   builds = get("builds", token, "filter[app]" => "6762064332", "sort" => "-uploadedDate",
                "include" => "preReleaseVersion", "limit" => 5)
   trains = builds.fetch("included", []).to_h { |v| [v["id"], v.dig("attributes", "version")] }
-  builds.fetch("data").each do |build|
-    attrs = build.fetch("attributes")
-    train = trains[build.dig("relationships", "preReleaseVersion", "data", "id")]
-    notice("Build #{train} (#{attrs['version']}): #{attrs['processingState']}, uploaded #{attrs['uploadedDate']}")
-  end
   versions.fetch("data").select { |v| v.dig("attributes", "versionString") == "0.12.0" }.each do |version|
     number = version.dig("attributes", "versionString")
     locals = get("appStoreVersions/#{version.fetch('id')}/appStoreVersionLocalizations", token)
