@@ -1,6 +1,6 @@
 # TinySports
 
-TinySports is a standalone Apple Watch MVP for live sports scores.
+TinySports brings live sports scores to iPhone and to Apple Watch. The watch app installs and runs without the iPhone app, including on a watch set up for a family member.
 
 ## Support
 
@@ -10,11 +10,12 @@ Read the [TinySports Privacy Policy](https://tinysports-beta.vercel.app/privacy)
 
 ## Repo layout
 
-- `TinySportsWatchApp/` watchOS SwiftUI app
+- `TinySportsiOS/` SwiftUI iPhone scoreboard
+- `TinySportsWatchApp/` independent watchOS app and shared scores client
 - `TinySportsWatchAppTests/` watchOS unit tests
 - `api/` Vercel scores proxy backed by ESPN scoreboard feeds, plus Kalshi win odds (`api/lib/markets.js`)
 - `Config/` build settings for local and release API base URLs
-- `project.yml` XcodeGen spec for the watch app project
+- `project.yml` XcodeGen spec for both targets
 
 ## Local development
 
@@ -31,6 +32,18 @@ xcodegen generate
 
 The app reads its backend URL from `ScoresAPIBaseURL` in the generated Info.plist.
 Debug builds default to `http://127.0.0.1:3000/api/`.
+
+### iPhone companion
+
+Open the `TinySports` scheme with an iPhone destination. Both apps fetch scores directly
+from the configured API, with no pairing, onboarding, or data handoff between apps.
+
+Before the first public release with the iPhone companion, verify a fresh installation
+from the on-watch App Store on a Family Setup watch (no TinySports app on the organizer’s
+iPhone). Open the app and refresh scores over Wi-Fi or cellular. Also test an update over
+the current watch-only build and check existing favorites. The unsigned CI build verifies
+the embedded watch app’s independent-install metadata, not App Store delivery. Apple does
+not support reverting the listing to watch-only after publishing the companion.
 
 ### API
 

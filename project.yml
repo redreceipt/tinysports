@@ -14,31 +14,33 @@ settings:
     SWIFT_VERSION: 5.0
 targets:
   TinySports:
-    type: application.watchapp2-container
+    type: application
     platform: iOS
     deploymentTarget: "17.0"
-    info:
-      path: TinySportsContainer/Info.plist
-      properties:
-        CFBundleDevelopmentRegion: en
-        CFBundleDisplayName: TinySports
-        CFBundlePackageType: APPL
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        ITSAppUsesNonExemptEncryption: false
-        LSApplicationLaunchProhibited: true
-        UILaunchScreen: {}
-        UIRequiresFullScreen: true
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    sources:
+      - path: TinySportsiOS/TinySportsPhoneApp.swift
+      - path: TinySportsWatchApp/Models/ScoreModels.swift
+      - path: TinySportsWatchApp/Models/TeamCatalog.swift
+      - path: TinySportsWatchApp/Services/APIClient.swift
+      - path: TinySportsWatchApp/Support/AppConfiguration.swift
+      - path: TinySportsWatchApp/Support/BrandPalette.swift
+      - path: TinySportsWatchApp/Support/MockData.swift
+      - path: TinySportsWatchApp/Assets.xcassets
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: 3GY3KC5KC7
         PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports
         PRODUCT_NAME: TinySports
         GENERATE_INFOPLIST_FILE: false
-        INFOPLIST_FILE: TinySportsContainer/Info.plist
+        INFOPLIST_FILE: TinySportsiOS/Info.plist
         SKIP_INSTALL: NO
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1"
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
@@ -78,7 +80,8 @@ targets:
         ScoresAPIPort: $(SCORES_API_PORT)
         ScoresAPIScheme: $(SCORES_API_SCHEME)
         WKApplication: true
-        WKWatchOnly: true
+        WKCompanionAppBundleIdentifier: com.redreceipt.tinysports
+        WKRunsIndependentlyOfCompanionApp: true
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: WatchAppIcon
