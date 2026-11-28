@@ -1,17 +1,28 @@
 platform :ios do
-  lane :check_activity_signing do
-    setup_ci
-    key = app_store_connect_api_key(
-      key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"),
-      key_filepath: "/tmp/asc_api_key.p8", in_house: false
-    )
-    id = "com.redreceipt.tinysports.liveactivity"
-    bundle = Spaceship::ConnectAPI::BundleId.find(id)
-    UI.user_error!("Apple Developer does not have the #{id} bundle ID.") if bundle.nil?
-    match(api_key: key, readonly: true, app_identifier: [id])
-  rescue => e
-    safe_error = e.message.lines.map(&:strip).reject(&:empty?).first(2).join(" ")
-    puts "::error::#{safe_error.gsub("%", "%25").gsub("\r", "%0D").gsub("\n", "%0A")}"
-    raise
+  lane :provision_activity_extension do
+    begin
+      setup_ci
+      key = app_store_connect_api_key(
+        key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+        key_filepath: "/tmp/asc_api_key.p8", in_house: false
+      )
+      package = "com.redreceipt.tinysports.liveactivity"
+      certificate = "28WNUNKVBZ"
+      # Verify the existing distribution identity is readable before any portal write.
+      match(api_key: key, readonly: true, certificate_id: certificate, skip_provisioning_profiles: true)
+      bundle = Spaceship::ConnectAPI::BundleId.find(package)
+      bundle ||= Spaceship::ConnectAPI::BundleId.create(
+        identifier: package, name: "TinySports Live Activity Extension", platform: "IOS"
+      )
+      UI.user_error!("Live Activities extension ID not verified on the Apple team") unless bundle&.identifier == package
+      # Don't renew or revoke existing certs, force-regenerate profiles, or touch other app IDs.
+      match(api_key: key, readonly: false, certificate_id: certificate, renew_expired_certs: false,
+            force: false, app_identifier: [package])
+      puts "::notice::Live Activities extension provisioned with the existing distribution certificate; no build uploaded."
+    rescue => e
+      safe_error = e.message.lines.map(&:strip).reject(&:empty?).first(2).join(" ")
+      puts "::error::#{safe_error.gsub("%", "%25").gsub("\r", "%0D").gsub("\n", "%0A")}"
+      raise
+    end
   end
 end
