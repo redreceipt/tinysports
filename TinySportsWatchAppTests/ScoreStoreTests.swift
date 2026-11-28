@@ -607,17 +607,17 @@ final class ScoreStoreTests: XCTestCase {
 
     func testCloudMergeCombinesIndependentFavoritesAndKeepsDeletes() throws {
         typealias Doc = CloudSettingsDocument
-        let a = Doc.Favorite(league: .cfb, teamID: "CLEM", name: "Clemson")
-        let b = Doc.Favorite(league: .nfl, teamID: "BUF", name: "Buffalo Bills")
+        let clemson = Doc.Favorite(league: .cfb, teamID: "CLEM", name: "Clemson")
+        let buffalo = Doc.Favorite(league: .nfl, teamID: "BUF", name: "Buffalo Bills")
         var local = Doc()
         var remote = Doc()
-        local.favorites[a.id] = .init(value: a, editedAt: Date(timeIntervalSince1970: 10), device: "phone")
-        remote.favorites[b.id] = .init(value: b, editedAt: Date(timeIntervalSince1970: 20), device: "watch")
+        local.favorites[clemson.id] = .init(value: clemson, editedAt: Date(timeIntervalSince1970: 10), device: "phone")
+        remote.favorites[buffalo.id] = .init(value: buffalo, editedAt: Date(timeIntervalSince1970: 20), device: "watch")
         var merged = local.merged(with: remote)
-        XCTAssertEqual(Set(merged.favorites.values.compactMap { $0.value?.id }), [a.id, b.id])
-        remote.favorites[a.id] = .init(value: nil, editedAt: Date(timeIntervalSince1970: 30), device: "watch")
+        XCTAssertEqual(Set(merged.favorites.values.compactMap { $0.value?.id }), [clemson.id, buffalo.id])
+        remote.favorites[clemson.id] = .init(value: nil, editedAt: Date(timeIntervalSince1970: 30), device: "watch")
         merged = merged.merged(with: remote)
-        XCTAssertNil(merged.favorites[a.id]?.value)
+        XCTAssertNil(merged.favorites[clemson.id]?.value)
         XCTAssertEqual(try JSONDecoder().decode(Doc.self, from: JSONEncoder().encode(merged)), merged)
         XCTAssertEqual(merged.merged(with: local), merged)
     }
