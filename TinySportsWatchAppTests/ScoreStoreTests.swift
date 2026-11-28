@@ -605,6 +605,33 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(store.scheduleSections(leagues: [.nfl]).flatMap(\.games).count, 3)
     }
 
+    func testHorizontalSwipesFollowMenuOrderAndReverse() {
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: makeIsolatedDefaults(), showsLive: true)
+
+        store.swipeFilter(horizontal: -70, vertical: 8, favoriteLeagues: [.cfb])
+        XCTAssertEqual(store.currentFilter, .favorites)
+        XCTAssertEqual(store.favoriteScheduleLeagues, [.cfb])
+
+        store.swipeFilter(horizontal: -70, vertical: 8, favoriteLeagues: [.cfb])
+        XCTAssertEqual(store.currentFilter, .league(.nfl))
+
+        store.swipeFilter(horizontal: 70, vertical: 8, favoriteLeagues: [.cfb])
+        XCTAssertEqual(store.currentFilter, .favorites)
+
+        store.swipeFilter(horizontal: 70, vertical: 8, favoriteLeagues: [.cfb])
+        XCTAssertEqual(store.currentFilter, .live)
+    }
+
+    func testFilterSwipesIgnoreVerticalDragsAndDoNotWrap() {
+        typealias Filter = ScoresStore.Filter
+        XCTAssertNil(Filter.destination(from: .live, horizontal: -20, vertical: 0))
+        XCTAssertNil(Filter.destination(from: .live, horizontal: -30, vertical: 80))
+        XCTAssertNil(Filter.destination(from: .live, horizontal: -55, vertical: 50))
+        XCTAssertNil(Filter.destination(from: .live, horizontal: 70, vertical: 0))
+        XCTAssertNil(Filter.destination(from: .league(.ufc), horizontal: -70, vertical: 0))
+        XCTAssertEqual(Filter.destination(from: .league(.cfb), horizontal: -70, vertical: 0), .league(.cbb))
+    }
+
     func testFavoritesFetchOnlyLeaguesWithFollowedTeams() async {
         let service = CountingScoresService()
         let store = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)

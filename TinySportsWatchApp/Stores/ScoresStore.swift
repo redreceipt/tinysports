@@ -228,6 +228,44 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    enum Filter: Equatable {
+        case live
+        case favorites
+        case league(League)
+
+        static func destination(from current: Filter, horizontal: CGFloat, vertical: CGFloat) -> Filter? {
+            guard abs(horizontal) >= 36, abs(horizontal) > abs(vertical) * 1.5 else { return nil }
+
+            let filters: [Filter] = [.live, .favorites] + League.allCases.map(Self.league)
+            guard let currentIndex = filters.firstIndex(of: current) else { return nil }
+
+            let nextIndex = currentIndex + (horizontal < 0 ? 1 : -1)
+            guard filters.indices.contains(nextIndex) else { return nil }
+            return filters[nextIndex]
+        }
+    }
+
+    var currentFilter: Filter {
+        if showsLive { return .live }
+        if favoriteScheduleLeagues != nil { return .favorites }
+        return .league(selectedLeague)
+    }
+
+    func swipeFilter(horizontal: CGFloat, vertical: CGFloat, favoriteLeagues: Set<League>) {
+        guard let destination = Filter.destination(
+            from: currentFilter, horizontal: horizontal, vertical: vertical
+        ) else { return }
+
+        switch destination {
+        case .live:
+            showLive()
+        case .favorites:
+            showFavorites(leagues: favoriteLeagues)
+        case .league(let league):
+            show(league)
+        }
+    }
+
     func showLive() {
         favoriteScheduleLeagues = nil
         showsLive = true
