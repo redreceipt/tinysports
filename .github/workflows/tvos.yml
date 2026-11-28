@@ -1,0 +1,58 @@
+name: Apple TV CI
+
+on:
+  pull_request:
+    paths:
+      - "AppleTV/**"
+      - "TinySportsWatchApp/Models/**"
+      - "TinySportsWatchApp/Services/APIClient.swift"
+      - "TinySportsWatchApp/Stores/ScoresStore.swift"
+      - "TinySportsWatchApp/Support/**"
+      - "Config/**"
+      - ".github/workflows/tvos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tvos-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tvos-build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native Apple TV app
+        run: |
+          set -euo pipefail
+          xcodebuild build -project AppleTV/TinySportsTV.xcodeproj -scheme TinySportsTV \
+            -destination 'generic/platform=tvOS Simulator' -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/tinytv" CODE_SIGNING_ALLOWED=NO
+          app="$RUNNER_TEMP/tinytv/Build/Products/Debug-appletvsimulator/TinySportsTV.app"
+          test -x "$app/TinySportsTV"
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = com.redreceipt.tinysports.tv
+          test "$(plutil -extract UIDeviceFamily.0 raw -o - "$app/Info.plist")" = 3
+          test "$(plutil -extract ScoresAPIHost raw -o - "$app/Info.plist")" = tinysports-beta.vercel.app
+      - name: Launch the scoreboard on an Apple TV simulator
+        run: |
+          set -euo pipefail
+          device="$(xcrun simctl list devices available --json | ruby -rjson -e '
+            devices = JSON.parse(STDIN.read).fetch("devices").values.flatten
+            device = devices.find { |candidate| candidate["isAvailable"] && candidate["name"].start_with?("Apple TV") }
+            abort("No available Apple TV simulator") unless device
+            puts device.fetch("udid")
+          ')"
+          xcrun simctl bootstatus "$device" -b
+          app="$RUNNER_TEMP/tinytv/Build/Products/Debug-appletvsimulator/TinySportsTV.app"
+          xcrun simctl install "$device" "$app"
+          xcrun simctl status_bar "$device" clear >/dev/null 2>&1 || true
+          xcrun simctl launch "$device" com.redreceipt.tinysports.tv --preview-scores
+          sleep 5
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/TinySportsTV.png"
+          swift AppleTV/ci/verify-scoreboard.swift "$RUNNER_TEMP/TinySportsTV.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TinySportsTV-simulator-scoreboard
+          path: ${{ runner.temp }}/TinySportsTV.png
