@@ -1,95 +1,22 @@
-name: TestFlight
-
-on:
-  push:
-    branches:
-      - main
-    # Skip API/site/docs-only merges; each build is the priciest macOS job.
-    paths:
-      - "TinySports*/**"
-      - "Config/**"
-      - "project.yml"
-      - "fastlane/**"
-      - "Gemfile*"
-      - "ci_scripts/**"
-      - ".github/workflows/testflight.yml"
-  workflow_dispatch:
-    inputs:
-      promotion_check:
-        description: 'Read-only promotion preflight; skips building and uploading'
-        type: boolean
-        default: false
-      initialize_signing:
-        description: 'Initialize or renew match signing assets (writes to Apple and certs repo)'
-        type: boolean
-        default: false
+name: TinySports App Review preflight
+on: workflow_dispatch
 
 permissions:
   contents: read
 
-concurrency:
-  group: testflight
-  cancel-in-progress: false
-  queue: max
-
 jobs:
-  upload:
-    runs-on: xcode-27
+  preflight:
+    if: github.ref == 'refs/heads/rosie/review-preflight'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
         with:
-          fetch-depth: 0
-      - name: Select Xcode 27 and verify SDKs
-        run: bash ci_scripts/select-xcode-27.sh
-      - name: Write App Store Connect API key
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Inspect App Store Connect (read only)
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
-        run: echo "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
-      - name: Install fastlane
-        run: gem install fastlane --no-document
-      - name: Trust GitHub SSH host keys
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p ~/.ssh
-          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
-      - name: Initialize or renew signing
-        if: github.event_name == 'workflow_dispatch' && inputs.initialize_signing && !inputs.promotion_check
-        env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_WRITE_KEY }}
-        run: fastlane ios initialize_signing
-      - name: Check production promotion
-        if: inputs.promotion_check
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: fastlane ios promote dry_run:true
-      - name: Resolve version
-        if: ${{ !inputs.promotion_check }}
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: fastlane ios prepare_version
-      - name: Mark upload start
-        if: ${{ !inputs.promotion_check }}
-        run: echo "UPLOAD_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-      - name: Build and upload
-        if: ${{ !inputs.promotion_check }}
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
-        run: fastlane ios build_upload
-      - name: Distribute to Internal Testers
-        if: ${{ !inputs.promotion_check }}
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: fastlane ios distribute_internal
-      - name: Delete API key
-        if: always()
-        run: rm -f /tmp/asc_api_key.p8
+        run: bundle exec ruby ci_scripts/app-review-preflight.rb
