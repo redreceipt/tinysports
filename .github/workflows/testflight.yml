@@ -1,33 +1,22 @@
-name: TinySports store screenshots
+name: TinySports App Review preflight
 on: workflow_dispatch
 
 permissions:
   contents: read
 
 jobs:
-  screenshots:
+  preflight:
     if: github.ref == 'refs/heads/rosie/review-preflight'
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Capture iPhone and iPad on simulators
-        run: bash ci_scripts/app-review-screenshots.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tinysports-app-store-screenshots
-          path: fastlane/screenshots
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4'
           bundler-cache: true
-      - name: Add screenshots without changing the Watch listing
+      - name: Inspect App Store Connect (read only)
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          set -euo pipefail
-          umask 077
-          trap 'rm -f /tmp/asc_api_key.p8' EXIT
-          printf %s "$ASC_PRIVATE_KEY_B64" | base64 -d > /tmp/asc_api_key.p8
-          bundle exec fastlane ios add_companion_screenshots
+        run: bundle exec ruby ci_scripts/app-review-preflight.rb
