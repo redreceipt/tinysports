@@ -3,16 +3,33 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct TinySportsActivityWidget: Widget {
-    var body: some WidgetConfiguration {
+enum TinySportsActivityExtension {
+    @MainActor
+    static func main() {
         if #available(iOS 18.0, *) {
-            activity.supplementalActivityFamilies([.small])
+            CompactTinySportsActivity.main()
         } else {
-            activity
+            LegacyTinySportsActivity.main()
         }
     }
+}
 
-    private var activity: some WidgetConfiguration {
+@available(iOS 18.0, *)
+private struct CompactTinySportsActivity: Widget {
+    var body: some WidgetConfiguration {
+        GameActivityConfiguration().activity.supplementalActivityFamilies([.small])
+    }
+}
+
+private struct LegacyTinySportsActivity: Widget {
+    var body: some WidgetConfiguration {
+        GameActivityConfiguration().activity
+    }
+}
+
+@MainActor
+private struct GameActivityConfiguration {
+    var activity: some WidgetConfiguration {
         ActivityConfiguration(for: GameActivityAttributes.self) { context in
             GameActivityBanner(context: context)
                 .activityBackgroundTint(Color.black.opacity(0.8))
