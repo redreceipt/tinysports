@@ -5,30 +5,16 @@ struct ScoreboardView: View {
     @ObservedObject var favoritesStore: FavoritesStore
     // Bound to the store directly, the pager re-renders mid-push and strands its page
     // indicator on the pushed screen until the crown turns (#127).
-    @State private var selectedDayOffset = 0
+    @State private var selectedDayOffsets: [League: Int] = [:]
 
     var body: some View {
-        Group {
-            if scoresStore.showsLive {
-                liveContent
-            } else if scoresStore.favoriteScheduleLeagues != nil {
-                favoriteContent
-            } else {
-                dayPager
+        TabView(selection: filterSelection) {
+            ForEach(ScoresStore.Filter.ordered, id: \.self) { filter in
+                filterPage(filter)
+                    .tag(filter)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 16)
-                .onEnded { value in
-                    scoresStore.swipeFilter(
-                        horizontal: value.translation.width,
-                        vertical: value.translation.height,
-                        favoriteLeagues: favoriteLeagues
-                    )
-                }
-        )
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .onChange(of: favoriteLeagues) { _, leagues in
             if scoresStore.favoriteScheduleLeagues != nil { scoresStore.showFavorites(leagues: leagues) }
         }
@@ -42,6 +28,29 @@ struct ScoreboardView: View {
                     Image(systemName: "line.3.horizontal")
                 }
             }
+        }
+    }
+
+    private var filterSelection: Binding<ScoresStore.Filter> {
+        Binding(
+            get: { scoresStore.currentFilter },
+            set: { scoresStore.selectFilter($0, favoriteLeagues: favoriteLeagues) }
+        )
+    }
+
+    @ViewBuilder
+    private func filterPage(_ filter: ScoresStore.Filter) -> some View {
+        if filter.isNear(scoresStore.currentFilter) {
+            switch filter {
+            case .live:
+                liveContent
+            case .favorites:
+                favoriteContent
+            case .league(let league):
+                dayPager(for: league)
+            }
+        } else {
+            Color.clear
         }
     }
 
@@ -130,41 +139,52 @@ struct ScoreboardView: View {
         }
     }
 
-    private var dayPager: some View {
-        TabView(selection: $selectedDayOffset) {
-            ForEach(scoresStore.availableDayOffsets, id: \.self) { dayOffset in
-                dayContent(for: dayOffset)
-                .tag(dayOffset)
+    private func dayPager(for league: League) -> some View {
+        let isSelected = scoresStore.currentFilter == .league(league)
+        let visibleDay = selectedDayOffsets[league, default: 0]
+        let offsets = isSelected ? scoresStore.availableDayOffsets : [visibleDay]
+        let selection = Binding(
+            get: { selectedDayOffsets[league, default: 0] },
+            set: { newDay in
+                guard scoresStore.currentFilter == .league(league) else { return }
+                let oldDay = selectedDayOffsets[league, default: 0]
+                let available = scoresStore.availableDayOffsets
+                // When a placeholder date disappears, keep the store's chosen day.
+                guard available.contains(oldDay), available.contains(newDay) else {
+                    selectedDayOffsets[league] = scoresStore.selectedDayOffset
+                    return
+                }
+                selectedDayOffsets[league] = newDay
+                if scoresStore.selectedDayOffset != newDay { scoresStore.selectedDayOffset = newDay }
+            }
+        )
+        return TabView(selection: selection) {
+            ForEach(offsets, id: \.self) { dayOffset in
+                dayContent(for: dayOffset, league: league)
+                    .tag(dayOffset)
             }
         }
         .tabViewStyle(.verticalPage(transitionStyle: .blur))
-        .onChange(of: selectedDayOffset) { oldDayOffset, dayOffset in
-            // Removing the shown page snaps the pager to the first one; keep the store's day instead.
-            guard scoresStore.availableDayOffsets.contains(oldDayOffset) else {
-                selectedDayOffset = scoresStore.selectedDayOffset
-                return
-            }
-            if dayOffset != scoresStore.selectedDayOffset {
-                scoresStore.selectedDayOffset = dayOffset
-            }
-        }
         .onChange(of: scoresStore.selectedDayOffset, initial: true) { _, dayOffset in
-            selectedDayOffset = dayOffset
+            if isSelected { selectedDayOffsets[league] = dayOffset }
+        }
+        .onChange(of: isSelected) { _, isNowSelected in
+            if isNowSelected { selectedDayOffsets[league] = scoresStore.selectedDayOffset }
         }
     }
 
     @ViewBuilder
-    private func dayContent(for dayOffset: Int) -> some View {
-        let favorites = favoritesStore.favorites(for: scoresStore.selectedLeague)
-        let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset)
+    private func dayContent(for dayOffset: Int, league: League) -> some View {
+        let favorites = favoritesStore.favorites(for: league)
+        let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset, league: league)
 
-        let failure = scoresStore.fetchFailure(for: dayOffset)
+        let failure = scoresStore.fetchFailure(for: dayOffset, league: league)
         if games.isEmpty, let failure {
             unavailable(failure) {
-                await scoresStore.refresh(league: scoresStore.selectedLeague, dayOffset: dayOffset, force: true)
+                await scoresStore.refresh(league: league, dayOffset: dayOffset, force: true)
             }
-        } else if games.isEmpty, dayOffset == scoresStore.selectedDayOffset,
-                  scoresStore.isFetchingSelectedDay(dayOffset) || !scoresStore.hasBoard(for: dayOffset) {
+        } else if games.isEmpty, !scoresStore.hasBoard(for: dayOffset, league: league),
+                  dayOffset == selectedDayOffsets[league, default: 0] {
             ProgressView("Loading scores")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if games.isEmpty {
@@ -179,7 +199,7 @@ struct ScoreboardView: View {
                     Label("Offline · showing saved scores", systemImage: "wifi.slash")
                         .font(.caption2)
                 }
-                rows(games: games, favorites: favorites)
+                rows(games: games, favorites: favorites, league: league)
             }
         }
     }
@@ -200,14 +220,14 @@ struct ScoreboardView: View {
     }
 
     @ViewBuilder
-    private func rows(games: [GameSummary], favorites: Set<String>) -> some View {
+    private func rows(games: [GameSummary], favorites: Set<String>, league: League) -> some View {
         ForEach(games) { game in
             NavigationLink {
-                GameDetailView(game: game, league: scoresStore.selectedLeague)
+                GameDetailView(game: game, league: league)
             } label: {
                 GameRowView(
                     game: game,
-                    league: scoresStore.selectedLeague,
+                    league: league,
                     favoritesStore: favoritesStore,
                     highlighted: isFavorite(game, favorites: favorites)
                 )

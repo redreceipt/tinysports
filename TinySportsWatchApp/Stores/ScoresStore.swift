@@ -228,20 +228,18 @@ final class ScoresStore: ObservableObject {
         }
     }
 
-    enum Filter: Equatable {
+    enum Filter: Hashable {
         case live
         case favorites
         case league(League)
 
-        static func destination(from current: Filter, horizontal: CGFloat, vertical: CGFloat) -> Filter? {
-            guard abs(horizontal) >= 36, abs(horizontal) > abs(vertical) * 1.5 else { return nil }
+        static let ordered: [Filter] = [.live, .favorites] + League.allCases.map(Self.league)
 
-            let filters: [Filter] = [.live, .favorites] + League.allCases.map(Self.league)
-            guard let currentIndex = filters.firstIndex(of: current) else { return nil }
-
-            let nextIndex = currentIndex + (horizontal < 0 ? 1 : -1)
-            guard filters.indices.contains(nextIndex) else { return nil }
-            return filters[nextIndex]
+        // Give the native pager real content to reveal on either side, without constructing every list.
+        func isNear(_ selected: Filter) -> Bool {
+            guard let index = Self.ordered.firstIndex(of: self),
+                  let selectedIndex = Self.ordered.firstIndex(of: selected) else { return false }
+            return abs(index - selectedIndex) <= 1
         }
     }
 
@@ -251,12 +249,10 @@ final class ScoresStore: ObservableObject {
         return .league(selectedLeague)
     }
 
-    func swipeFilter(horizontal: CGFloat, vertical: CGFloat, favoriteLeagues: Set<League>) {
-        guard let destination = Filter.destination(
-            from: currentFilter, horizontal: horizontal, vertical: vertical
-        ) else { return }
+    func selectFilter(_ filter: Filter, favoriteLeagues: Set<League>) {
+        guard filter != currentFilter else { return }
 
-        switch destination {
+        switch filter {
         case .live:
             showLive()
         case .favorites:
@@ -559,12 +555,12 @@ final class ScoresStore: ObservableObject {
         return false
     }
 
-    func fetchFailure(for dayOffset: Int) -> ScoreFetchFailure? {
-        failures[ScoreboardKey(league: selectedLeague, dayOffset: dayOffset)]
+    func fetchFailure(for dayOffset: Int, league: League? = nil) -> ScoreFetchFailure? {
+        failures[ScoreboardKey(league: league ?? selectedLeague, dayOffset: dayOffset)]
     }
 
-    func hasBoard(for dayOffset: Int) -> Bool {
-        boards[ScoreboardKey(league: selectedLeague, dayOffset: dayOffset)] != nil
+    func hasBoard(for dayOffset: Int, league: League? = nil) -> Bool {
+        boards[ScoreboardKey(league: league ?? selectedLeague, dayOffset: dayOffset)] != nil
     }
 
     var liveFetchFailure: ScoreFetchFailure? {
@@ -609,8 +605,8 @@ final class ScoresStore: ObservableObject {
         RefreshPolicy.interval(for: games, dayOffset: dayOffset, referenceDate: referenceDate)
     }
 
-    func displayedGames(for favorites: Set<String>, dayOffset: Int) -> [GameSummary] {
-        let currentGames = games(for: selectedLeague, dayOffset: dayOffset)
+    func displayedGames(for favorites: Set<String>, dayOffset: Int, league: League? = nil) -> [GameSummary] {
+        let currentGames = games(for: league ?? selectedLeague, dayOffset: dayOffset)
         let isFavorite = { (game: GameSummary) in
             favorites.contains(game.homeTeam.id) || favorites.contains(game.awayTeam.id)
         }
