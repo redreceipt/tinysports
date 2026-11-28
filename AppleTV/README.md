@@ -1,8 +1,8 @@
 # TinySports for Apple TV
 
-Open `TinySportsTV.xcodeproj` and run the TinySportsTV scheme on an Apple TV simulator (tvOS 17 or later).
+Open `AppleTV/TinySportsTV.xcodeproj` and run the TinySportsTV scheme on an Apple TV simulator (tvOS 17 or later).
 The standalone project intentionally leaves the iPhone and Watch archive untouched and reads the same public
-TinySports scoreboard API. Use `xcodegen --spec project-tv.yml` to regenerate the project after changing its source list.
+TinySports scoreboard API. Use `xcodegen --spec AppleTV/project.yml` to regenerate the project after changing its source list.
 
 - **Live** shows scores across leagues, most exciting first.
 - **League boards** show an explicit date rather than skipping past quiet days. Browse up to seven days either way.

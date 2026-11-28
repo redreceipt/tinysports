@@ -4,8 +4,6 @@ on:
   pull_request:
     paths:
       - "AppleTV/**"
-      - "TinySportsTV.xcodeproj/**"
-      - "project-tv.yml"
       - "TinySportsWatchApp/Models/**"
       - "TinySportsWatchApp/Services/APIClient.swift"
       - "TinySportsWatchApp/Stores/ScoresStore.swift"
@@ -29,7 +27,7 @@ jobs:
       - name: Build native Apple TV app
         run: |
           set -euo pipefail
-          xcodebuild build -project TinySportsTV.xcodeproj -scheme TinySportsTV \
+          xcodebuild build -project AppleTV/TinySportsTV.xcodeproj -scheme TinySportsTV \
             -destination 'generic/platform=tvOS Simulator' -configuration Debug \
             -derivedDataPath "$RUNNER_TEMP/tinytv" CODE_SIGNING_ALLOWED=NO
           app="$RUNNER_TEMP/tinytv/Build/Products/Debug-appletvsimulator/TinySportsTV.app"
@@ -53,6 +51,7 @@ jobs:
           xcrun simctl launch "$device" com.redreceipt.tinysports.tv --preview-scores
           sleep 5
           xcrun simctl io "$device" screenshot "$RUNNER_TEMP/TinySportsTV.png"
+          swift AppleTV/ci/verify-scoreboard.swift "$RUNNER_TEMP/TinySportsTV.png"
       - uses: actions/upload-artifact@v4
         with:
           name: TinySportsTV-simulator-scoreboard
