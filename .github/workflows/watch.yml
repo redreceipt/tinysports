@@ -40,6 +40,8 @@ jobs:
           phone="$RUNNER_TEMP/tinysports/Build/Products/Release-iphoneos/TinySports.app"
           watch="$phone/Watch/TinySports Watch.app/Info.plist"
           test -x "$phone/TinySports"
+          test -d "$phone/PlugIns/TinySportsLiveActivity.appex"
+          test "$(plutil -extract NSSupportsLiveActivities raw -o - "$phone/Info.plist")" = true
           python3 -c 'import plistlib, sys; families = plistlib.load(open(sys.argv[1], "rb"))["UIDeviceFamily"]; sys.exit(0 if {1, 2}.issubset(families) else f"Expected iPhone and iPad device families, got {families}")' "$phone/Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw -o - "$phone/Info.plist")" = com.redreceipt.tinysports
           test "$(plutil -extract CFBundleIdentifier raw -o - "$watch")" = com.redreceipt.tinysports.watchkitapp

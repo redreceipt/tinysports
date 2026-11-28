@@ -52,6 +52,8 @@
 	<string>$(SCORES_API_PORT)</string>
 	<key>ScoresAPIScheme</key>
 	<string>$(SCORES_API_SCHEME)</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations~ipad</key>
