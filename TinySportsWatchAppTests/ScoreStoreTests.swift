@@ -607,10 +607,46 @@ final class ScoreStoreTests: XCTestCase {
 
     func testNativePagerOrderAndAdjacentContent() {
         typealias Filter = ScoresStore.Filter
-        XCTAssertEqual(Filter.ordered, [.live, .favorites] + League.allCases.map(Filter.league))
+        XCTAssertEqual(Filter.ordered, [.live, .favorites, .pins] + League.allCases.map(Filter.league))
         XCTAssertEqual(Filter.ordered.filter { $0.isNear(.live) }, [.live, .favorites])
-        XCTAssertEqual(Filter.ordered.filter { $0.isNear(.favorites) }, [.live, .favorites, .league(.nfl)])
+        XCTAssertEqual(Filter.ordered.filter { $0.isNear(.favorites) }, [.live, .favorites, .pins])
         XCTAssertEqual(Filter.ordered.filter { $0.isNear(.league(.ufc)) }, [.league(.cbb), .league(.ufc)])
+    }
+
+    func testPinsPersistAcrossLaunchesAndAreScopedToLeague() {
+        let defaults = makeIsolatedDefaults()
+        let game = makeGame(status: .scheduled, dayOffset: 0)
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: defaults)
+
+        store.togglePin(game, league: .nfl)
+        store.togglePin(game, league: .cfb)
+
+        let reopened = ScoresStore(service: PreviewScoresService(), userDefaults: defaults, showsLive: true)
+        XCTAssertEqual(reopened.pinnedGames.map(\.league), [.cfb, .nfl])
+        XCTAssertTrue(reopened.isPinned(game, league: .nfl))
+        reopened.selectFilter(.pins, favoriteLeagues: [])
+        XCTAssertEqual(reopened.currentFilter, .pins)
+        reopened.togglePin(game, league: .nfl)
+        XCTAssertFalse(reopened.isPinned(game, league: .nfl))
+        XCTAssertTrue(reopened.isPinned(game, league: .cfb))
+    }
+
+    func testPinsRefreshFromScoreboardWithoutFetchingOtherLeagues() async {
+        let scheduled = makeGame(status: .scheduled, dayOffset: 0)
+        let live = makeGame(status: .live, dayOffset: 0)
+        let service = StubScoresService(responses: [
+            .nfl: [0: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [live])]
+        ])
+        let defaults = makeIsolatedDefaults()
+        let store = ScoresStore(service: service, userDefaults: defaults)
+        store.togglePin(scheduled, league: .nfl)
+        store.showPins()
+
+        await store.refreshVisibleRange()
+        XCTAssertEqual(store.pinnedGames.first?.game.status, .live)
+        XCTAssertEqual(store.boards.count, 1)
+        let reopened = ScoresStore(service: service, userDefaults: defaults)
+        XCTAssertEqual(reopened.pinnedGames.first?.game.status, .live)
     }
 
     func testNativePageSelectionCommitsToTheStore() {
