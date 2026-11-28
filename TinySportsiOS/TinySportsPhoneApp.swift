@@ -28,25 +28,13 @@ private struct PhoneScoreboard: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if scores.showsLive {
-                    liveBoard
-                } else {
-                    scheduleBoard
+            TabView(selection: filterSelection) {
+                ForEach(ScoresStore.Filter.ordered, id: \.self) { filter in
+                    filterPage(filter)
+                        .tag(filter)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 16)
-                    .onEnded { value in
-                        scores.swipeFilter(
-                            horizontal: value.translation.width,
-                            vertical: value.translation.height,
-                            favoriteLeagues: favoriteLeagues
-                        )
-                    }
-            )
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .navigationTitle(boardTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -77,6 +65,26 @@ private struct PhoneScoreboard: View {
             if scenePhase == .active {
                 await gameNotifications.refresh(favorites: favorites.selections)
             }
+        }
+    }
+
+    private var filterSelection: Binding<ScoresStore.Filter> {
+        Binding(get: { scores.currentFilter }, set: { scores.selectFilter($0, favoriteLeagues: favoriteLeagues) })
+    }
+
+    @ViewBuilder
+    private func filterPage(_ filter: ScoresStore.Filter) -> some View {
+        if filter.isNear(scores.currentFilter) {
+            switch filter {
+            case .live:
+                liveBoard
+            case .favorites:
+                scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
+            case .league(let league):
+                scheduleBoard(leagues: [league], onlyFavorites: false)
+            }
+        } else {
+            Color.clear
         }
     }
 
@@ -147,14 +155,16 @@ private struct PhoneScoreboard: View {
     }
 
     @ViewBuilder
-    private var scheduleBoard: some View {
-        let onlyFavorites = scores.favoriteScheduleLeagues != nil
-        let leagues: Set<League> = onlyFavorites ? favoriteLeagues : [scores.selectedLeague]
+    private func scheduleBoard(leagues: Set<League>, onlyFavorites: Bool) -> some View {
         let sections = scores.scheduleSections(leagues: leagues, favorites: onlyFavorites ? favorites.selections : nil)
         let failure = scores.scheduleFetchFailure(leagues: leagues)
 
         if leagues.isEmpty {
-            emptyBoard("No favorites yet", description: "Tap the star to follow teams, or follow a team from a game.")
+            emptyBoard(
+                "No favorites yet",
+                description: "Tap the star to follow teams, or follow a team from a game.",
+                showsLiveShortcut: true
+            )
         } else if !sections.isEmpty {
             List {
                 if let failure {
@@ -175,7 +185,11 @@ private struct PhoneScoreboard: View {
         } else if !scores.hasLoadedSchedule(leagues: leagues) {
             loading
         } else {
-            emptyBoard("No games in this schedule", description: "Showing yesterday, today and the next seven days.")
+            emptyBoard(
+                "No games in this schedule",
+                description: "Showing yesterday, today and the next seven days.",
+                showsLiveShortcut: true
+            )
         }
     }
 
@@ -220,13 +234,13 @@ private struct PhoneScoreboard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func emptyBoard(_ title: String, description: String) -> some View {
+    private func emptyBoard(_ title: String, description: String, showsLiveShortcut: Bool = false) -> some View {
         ContentUnavailableView {
             Label(title, systemImage: "sportscourt")
         } description: {
             Text(description)
         } actions: {
-            if !scores.showsLive {
+            if showsLiveShortcut {
                 Button("See all live games") { scores.showLive() }
             }
         }
