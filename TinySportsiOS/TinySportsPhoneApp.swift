@@ -10,165 +10,246 @@ struct TinySportsPhoneApp: App {
     }
 }
 
-private enum ScoreDay: Int, CaseIterable, Identifiable {
-    case live = 1
-    case today = 0
-    case yesterday = -1
-
-    var id: Int { rawValue }
-
-    var title: String {
-        switch self {
-        case .live: return "Live"
-        case .today: return "Today"
-        case .yesterday: return "Yesterday"
-        }
-    }
-}
-
-private struct ScoreSelection: Equatable {
-    var league: League = .nfl
-    var day: ScoreDay = .live
-}
-
+@MainActor
 private struct PhoneScoreboard: View {
-    let service: any ScoresFetching
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selection = ScoreSelection()
-    @State private var state: LoadState = .loading
-    @State private var requestID: UUID?
+    @StateObject private var scores: ScoresStore
 
-    private enum LoadState {
-        case loading
-        case loaded([GameSummary])
-        case failed(ScoreFetchFailure)
+    init(service: any ScoresFetching) {
+        _scores = StateObject(wrappedValue: ScoresStore(service: service, showsLive: true))
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                Picker("Day", selection: $selection.day) {
-                    ForEach(ScoreDay.allCases) { day in
-                        Text(day.title).tag(day)
-                    }
+            Group {
+                if scores.showsLive {
+                    liveBoard
+                } else {
+                    leagueBoard
                 }
-                .pickerStyle(.segmented)
-                .padding()
-                scoreboard
             }
-            .navigationTitle("TinySports")
+            .navigationTitle(scores.showsLive ? "Live" : scores.selectedLeague.title)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Picker("League", selection: $selection.league) {
-                        ForEach(League.allCases) { league in
-                            Text(league.title).tag(league)
-                        }
+                ToolbarItem(placement: .topBarLeading) {
+                    scoreboardMenu
+                }
+                if !scores.showsLive {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        dateMenu
                     }
-                    .pickerStyle(.menu)
                 }
             }
         }
-        .task(id: selection) {
-            await reload(showLoading: true)
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            scores.setActive(phase == .active)
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(45))
-                } catch {
-                    return
+    }
+
+    private var scoreboardMenu: some View {
+        Menu {
+            menuItem("Live", selected: scores.showsLive) { scores.showLive() }
+            Section("Leagues") {
+                ForEach(League.allCases) { league in
+                    menuItem(league.title, selected: !scores.showsLive && scores.selectedLeague == league) {
+                        scores.show(league)
+                    }
                 }
-                if selection.day == .live, requestID == nil {
-                    await reload()
+            }
+        } label: {
+            Label("Scoreboards", systemImage: "line.3.horizontal")
+                .labelStyle(.iconOnly)
+        }
+    }
+
+    private var dateMenu: some View {
+        Menu {
+            ForEach(scores.availableDayOffsets, id: \.self) { offset in
+                menuItem(scores.title(for: offset), selected: offset == scores.selectedDayOffset) {
+                    scores.selectedDayOffset = offset
                 }
+            }
+        } label: {
+            Label(scores.title(for: scores.selectedDayOffset), systemImage: "calendar")
+        }
+    }
+
+    private func menuItem(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if selected {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
             }
         }
     }
 
     @ViewBuilder
-    private var scoreboard: some View {
-        switch state {
-        case .loading:
-            ProgressView("Loading scores…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .loaded(let games):
-            List(games) { game in
-                GameScoreRow(game: game, isFight: selection.league == .ufc)
-            }
-            .listStyle(.plain)
-            .overlay {
-                if games.isEmpty {
-                    ContentUnavailableView(
-                        selection.day == .live ? "No Live Games" : "No Games",
-                        systemImage: "sportscourt",
-                        description: Text("Try another league or day.")
-                    )
-                    .allowsHitTesting(false)
+    private var liveBoard: some View {
+        let games = scores.liveGames(for: [:])
+        let failure = scores.liveFetchFailure
+
+        if !games.isEmpty {
+            List {
+                if let failure {
+                    statusNotice(failure, isLive: true)
+                }
+                ForEach(games) { entry in
+                    PhoneGameRow(game: entry.game, league: entry.league, showsLeague: true)
                 }
             }
-            .refreshable { await reload() }
-        case .failed(let failure):
-            ContentUnavailableView {
-                Label(failure.title, systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(failure == .noInternet ? "Check your iPhone’s connection and try again." : failure.message)
-            } actions: {
-                Button("Try Again") { Task { await reload(showLoading: true) } }
-                    .buttonStyle(.borderedProminent)
+            .listStyle(.plain)
+            .refreshable { await scores.refreshCurrentLeague() }
+        } else if let failure {
+            unavailable(failure)
+        } else if !scores.hasLoadedLive {
+            loading
+        } else {
+            emptyBoard("No live games", description: "No games are live across the supported leagues.")
+        }
+    }
+
+    @ViewBuilder
+    private var leagueBoard: some View {
+        let day = scores.selectedDayOffset
+        let league = scores.selectedLeague
+        let games = scores.displayedGames(for: [], dayOffset: day)
+        let failure = scores.fetchFailure(for: day)
+
+        if !games.isEmpty {
+            List {
+                if let failure {
+                    statusNotice(failure, isLive: false)
+                }
+                ForEach(games) { game in
+                    PhoneGameRow(game: game, league: league, showsLeague: false)
+                }
+            }
+            .listStyle(.plain)
+            .refreshable { await scores.refreshCurrentLeague() }
+        } else if let failure {
+            unavailable(failure)
+        } else if scores.isFetchingSelectedDay(day) || !scores.hasBoard(for: day) {
+            loading
+        } else {
+            emptyBoard(scores.emptyMessage(for: day), description: "Choose another date or league.")
+        }
+    }
+
+    private var loading: some View {
+        ProgressView("Loading scores…")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func emptyBoard(_ title: String, description: String) -> some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "sportscourt")
+        } description: {
+            Text(description)
+        } actions: {
+            if !scores.showsLive {
+                Button("See all live games") { scores.showLive() }
             }
         }
     }
 
-    @MainActor
-    private func reload(showLoading: Bool = false) async {
-        let requested = selection
-        let id = UUID()
-        requestID = id
-        defer {
-            if requestID == id { requestID = nil }
+    private func unavailable(_ failure: ScoreFetchFailure) -> some View {
+        ContentUnavailableView {
+            Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "wifi.exclamationmark")
+        } description: {
+            Text(failure.message)
+        } actions: {
+            Button("Try Again") { Task { await scores.refreshCurrentLeague() } }
+                .buttonStyle(.borderedProminent)
         }
-        if showLoading { state = .loading }
+    }
 
-        do {
-            let offset = requested.day == .yesterday ? -1 : 0
-            let response = try await service.fetchScores(for: requested.league, dayOffset: offset)
-            guard !Task.isCancelled, selection == requested, requestID == id else { return }
-            state = .loaded(requested.day == .live ? response.games.filter { $0.status == .live } : response.games)
-        } catch {
-            guard !Task.isCancelled, selection == requested, requestID == id else { return }
-            state = .failed(ScoreFetchFailure(error))
-        }
+    private func statusNotice(_ failure: ScoreFetchFailure, isLive: Bool) -> some View {
+        let offline = failure == .noInternet
+        let message = isLive ? "Some live scores may be missing or out of date." : "Showing saved scores."
+        return Label(
+            offline ? "Offline. \(message)" : message,
+            systemImage: offline ? "wifi.slash" : "exclamationmark.circle"
+        )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 }
 
-private struct GameScoreRow: View {
+private struct PhoneGameRow: View {
     let game: GameSummary
-    let isFight: Bool
+    let league: League
+    let showsLeague: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(game.statusText)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(game.status == .live ? BrandPalette.live : Color.secondary)
-            teamLine(game.awayTeam)
-            teamLine(game.homeTeam)
-            if isFight, let result = game.details?.result {
-                Text(result).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 7) {
+            teamLine(game.awayTeam, opponent: game.homeTeam)
+            teamLine(game.homeTeam, opponent: game.awayTeam)
+
+            HStack(spacing: 6) {
+                if showsLeague {
+                    Text(league.title)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if game.status == .live {
+                    Circle()
+                        .fill(BrandPalette.live)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                }
+                Text(statusLabel)
+                    .monospacedDigit()
+                    .foregroundStyle(game.status == .live ? BrandPalette.live : Color.secondary)
+            }
+            .font(.caption.weight(.semibold))
+
+            if league == .ufc, let result = game.details?.result {
+                Text(result)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
     }
 
-    private func teamLine(_ team: TeamScore) -> some View {
-        HStack {
+    private var statusLabel: String {
+        guard league == .ufc, game.status == .scheduled else { return game.statusText }
+        return game.details?.note ?? GameStatus.scheduled.label
+    }
+
+    private func teamLine(_ team: TeamScore, opponent: TeamScore) -> some View {
+        let isFight = league == .ufc
+        let lost = game.status == .final && (isFight ? team.winner == false : team.score < opponent.score)
+
+        return HStack(spacing: 6) {
+            if let rank = team.rank {
+                Text("\(rank)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text(team.name)
-            Spacer()
+                .font(.headline.width(.condensed))
+            if game.status == .live, game.details?.possession == team.id {
+                Image(systemName: "football.fill")
+                    .font(.caption)
+                    .foregroundStyle(game.details?.redZone == true ? BrandPalette.live : Color.secondary)
+                    .accessibilityLabel("Has possession")
+            }
+            Spacer(minLength: 4)
+            if isFight, game.status == .final, team.winner == true {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(BrandPalette.win)
+                    .accessibilityLabel("Winner")
+            }
             if !isFight, game.status != .scheduled {
                 Text(team.score, format: .number)
-                    .font(.headline.monospacedDigit())
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .contentTransition(.numericText(value: Double(team.score)))
+                    .animation(.snappy, value: team.score)
             }
         }
+        .foregroundStyle(lost ? .secondary : .primary)
     }
 }

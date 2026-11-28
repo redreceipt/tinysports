@@ -28,6 +28,8 @@ targets:
       - path: TinySportsWatchApp/Support/AppConfiguration.swift
       - path: TinySportsWatchApp/Support/BrandPalette.swift
       - path: TinySportsWatchApp/Support/MockData.swift
+      - path: TinySportsWatchApp/Stores/ScoresStore.swift
+      - path: TinySportsWatchApp/Support/RefreshPolicy.swift
       - path: TinySportsWatchApp/Assets.xcassets
     settings:
       base:

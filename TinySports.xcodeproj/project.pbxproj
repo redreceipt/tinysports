@@ -33,6 +33,8 @@
 		D5A6C01DEC0DE1907A00000E /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4796B2878A3A2EAAEE6F250 /* AppConfiguration.swift */; };
 		D5A6C01DEC0DE1907A00000F /* BrandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A618A0C3F0706DA278A4183 /* BrandPalette.swift */; };
 		D5A6C01DEC0DE1907A000010 /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030D8F2E17BA1F0E87F93D07 /* MockData.swift */; };
+		D5A6C01DEC0DE1907A000011 /* ScoresStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BD288545639F79FAE2F9D8 /* ScoresStore.swift */; };
+		D5A6C01DEC0DE1907A000012 /* RefreshPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B500C906FBD9E7C7158621CB /* RefreshPolicy.swift */; };
 		D5A6C01DEC0DE1907A000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2E643C2CFB3C771594DEEF83 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -354,6 +356,8 @@
 				D5A6C01DEC0DE1907A00000E /* AppConfiguration.swift in Sources */,
 				D5A6C01DEC0DE1907A00000F /* BrandPalette.swift in Sources */,
 				D5A6C01DEC0DE1907A000010 /* MockData.swift in Sources */,
+				D5A6C01DEC0DE1907A000011 /* ScoresStore.swift in Sources */,
+				D5A6C01DEC0DE1907A000012 /* RefreshPolicy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
