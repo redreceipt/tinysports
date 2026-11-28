@@ -11,20 +11,68 @@ struct ScoreboardView: View {
         Group {
             if scoresStore.showsLive {
                 liveContent
+            } else if scoresStore.favoriteScheduleLeagues != nil {
+                favoriteContent
             } else {
                 dayPager
             }
         }
-        .navigationTitle(scoresStore.showsLive ? "Live" : scoresStore.title(for: scoresStore.selectedDayOffset))
+        .onChange(of: favoriteLeagues) { _, leagues in
+            if scoresStore.favoriteScheduleLeagues != nil { scoresStore.showFavorites(leagues: leagues) }
+        }
+        .navigationTitle(scoreboardTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
-                    ScoreboardMenuView(scoresStore: scoresStore)
+                    ScoreboardMenuView(scoresStore: scoresStore, favoriteLeagues: favoriteLeagues)
                 } label: {
                     Image(systemName: "line.3.horizontal")
                 }
             }
+        }
+    }
+
+    private var scoreboardTitle: String {
+        if scoresStore.showsLive { return "Live" }
+        if scoresStore.favoriteScheduleLeagues != nil { return "Favorites" }
+        return scoresStore.title(for: scoresStore.selectedDayOffset)
+    }
+
+    private var favoriteLeagues: Set<League> {
+        Set(favoritesStore.selections.filter { !$0.value.isEmpty }.keys)
+    }
+
+    @ViewBuilder
+    private var favoriteContent: some View {
+        let leagues = favoriteLeagues
+        let sections = scoresStore.scheduleSections(leagues: leagues, favorites: favoritesStore.selections)
+
+        if leagues.isEmpty {
+            Text("Tap the star to follow teams.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } else if !sections.isEmpty {
+            List {
+                if let failure = scoresStore.scheduleFetchFailure(leagues: leagues) {
+                    Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "exclamationmark.circle")
+                        .font(.caption2)
+                }
+                ForEach(sections) { section in
+                    Section(scoresStore.title(for: section.offset)) {
+                        ForEach(section.games, content: overviewGameRow)
+                    }
+                }
+            }
+            .refreshable { await scoresStore.refreshSchedule(leagues: leagues, force: true) }
+        } else if let failure = scoresStore.scheduleFetchFailure(leagues: leagues) {
+            unavailable(failure) { await scoresStore.refreshSchedule(leagues: leagues, force: true) }
+        } else if !scoresStore.hasLoadedSchedule(leagues: leagues) {
+            ProgressView("Loading scores")
+        } else {
+            Text("No recent or upcoming games for your favorites.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -39,7 +87,7 @@ struct ScoreboardView: View {
                         .font(.caption2)
                 }
                 ForEach(liveGames) { liveGame in
-                    liveGameRow(liveGame)
+                    overviewGameRow(liveGame)
                 }
             }
         } else if let failure = scoresStore.liveFetchFailure {
@@ -54,7 +102,7 @@ struct ScoreboardView: View {
         }
     }
 
-    private func liveGameRow(_ liveGame: ScoresStore.LiveGame) -> some View {
+    private func overviewGameRow(_ liveGame: ScoresStore.LiveGame) -> some View {
         NavigationLink {
             GameDetailView(game: liveGame.game, league: liveGame.league)
         } label: {
@@ -295,6 +343,7 @@ private struct GameRowView: View {
 private struct ScoreboardMenuView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var scoresStore: ScoresStore
+    let favoriteLeagues: Set<League>
 
     var body: some View {
         List {
@@ -304,10 +353,16 @@ private struct ScoreboardMenuView: View {
                     dismiss()
                 }
 
+                menuRow(title: "Favorites", isSelected: scoresStore.favoriteScheduleLeagues != nil) {
+                    scoresStore.showFavorites(leagues: favoriteLeagues)
+                    dismiss()
+                }
+
                 ForEach(League.allCases) { league in
                     menuRow(
                         title: league.title,
-                        isSelected: !scoresStore.showsLive && scoresStore.selectedLeague == league
+                        isSelected: !scoresStore.showsLive && scoresStore.favoriteScheduleLeagues == nil
+                            && scoresStore.selectedLeague == league
                     ) {
                         scoresStore.show(league)
                         dismiss()

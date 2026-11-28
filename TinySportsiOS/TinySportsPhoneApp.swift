@@ -14,9 +14,16 @@ struct TinySportsPhoneApp: App {
 private struct PhoneScoreboard: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var scores: ScoresStore
+    @StateObject private var favorites: FavoritesStore
+    @StateObject private var gameNotifications: GameNotificationStore
+    @State private var remoteTeams: [League: [TeamOption]] = [:]
+    private let teamsService: any TeamsFetching
 
-    init(service: any ScoresFetching) {
-        _scores = StateObject(wrappedValue: ScoresStore(service: service, showsLive: true))
+    init(service: any ScoresFetching & TeamsFetching) {
+        teamsService = service
+        _scores = StateObject(wrappedValue: ScoresStore(service: service, showsLive: true, showsLeagueSchedule: true))
+        _favorites = StateObject(wrappedValue: FavoritesStore())
+        _gameNotifications = StateObject(wrappedValue: GameNotificationStore(service: service))
     }
 
     var body: some View {
@@ -25,18 +32,23 @@ private struct PhoneScoreboard: View {
                 if scores.showsLive {
                     liveBoard
                 } else {
-                    leagueBoard
+                    scheduleBoard
                 }
             }
-            .navigationTitle(scores.showsLive ? "Live" : scores.selectedLeague.title)
+            .navigationTitle(boardTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     scoreboardMenu
                 }
-                if !scores.showsLive {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        dateMenu
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        FavoritesView(
+                            favoritesStore: favorites, gameNotifications: gameNotifications,
+                            teamsService: teamsService, remoteTeams: $remoteTeams
+                        )
+                    } label: {
+                        Label("Manage Favorites", systemImage: "star.fill")
                     }
                 }
             }
@@ -44,14 +56,39 @@ private struct PhoneScoreboard: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             scores.setActive(phase == .active)
         }
+        .onChange(of: favoriteLeagues) { _, leagues in
+            if scores.favoriteScheduleLeagues != nil { scores.showFavorites(leagues: leagues) }
+        }
+        .task(id: GameNotificationStore.RefreshKey(
+            active: scenePhase == .active, enabled: gameNotifications.isEnabled, favorites: favorites.selections
+        )) {
+            if scenePhase == .active {
+                await gameNotifications.refresh(favorites: favorites.selections)
+            }
+        }
+    }
+
+    private var boardTitle: String {
+        if scores.showsLive { return "Live" }
+        if scores.favoriteScheduleLeagues != nil { return "Favorites" }
+        return scores.selectedLeague.title
+    }
+
+    private var favoriteLeagues: Set<League> {
+        Set(favorites.selections.filter { !$0.value.isEmpty }.keys)
     }
 
     private var scoreboardMenu: some View {
         Menu {
             menuItem("Live", selected: scores.showsLive) { scores.showLive() }
+            menuItem("Favorites", selected: scores.favoriteScheduleLeagues != nil) {
+                scores.showFavorites(leagues: favoriteLeagues)
+            }
             Section("Leagues") {
                 ForEach(League.allCases) { league in
-                    menuItem(league.title, selected: !scores.showsLive && scores.selectedLeague == league) {
+                    let selected = !scores.showsLive && scores.favoriteScheduleLeagues == nil
+                        && scores.selectedLeague == league
+                    menuItem(league.title, selected: selected) {
                         scores.show(league)
                     }
                 }
@@ -59,18 +96,6 @@ private struct PhoneScoreboard: View {
         } label: {
             Label("Scoreboards", systemImage: "line.3.horizontal")
                 .labelStyle(.iconOnly)
-        }
-    }
-
-    private var dateMenu: some View {
-        Menu {
-            ForEach(scores.availableDayOffsets, id: \.self) { offset in
-                menuItem(scores.title(for: offset), selected: offset == scores.selectedDayOffset) {
-                    scores.selectedDayOffset = offset
-                }
-            }
-        } label: {
-            Label(scores.title(for: scores.selectedDayOffset), systemImage: "calendar")
         }
     }
 
@@ -86,7 +111,7 @@ private struct PhoneScoreboard: View {
 
     @ViewBuilder
     private var liveBoard: some View {
-        let games = scores.liveGames(for: [:])
+        let games = scores.liveGames(for: favorites.selections)
         let failure = scores.liveFetchFailure
 
         if !games.isEmpty {
@@ -95,13 +120,13 @@ private struct PhoneScoreboard: View {
                     statusNotice(failure, isLive: true)
                 }
                 ForEach(games) { entry in
-                    PhoneGameRow(game: entry.game, league: entry.league, showsLeague: true)
+                    gameLink(entry.game, league: entry.league, showsLeague: true)
                 }
             }
             .listStyle(.plain)
             .refreshable { await scores.refreshCurrentLeague() }
         } else if let failure {
-            unavailable(failure)
+            unavailable(failure) { await scores.refreshCurrentLeague() }
         } else if !scores.hasLoadedLive {
             loading
         } else {
@@ -110,29 +135,71 @@ private struct PhoneScoreboard: View {
     }
 
     @ViewBuilder
-    private var leagueBoard: some View {
-        let day = scores.selectedDayOffset
-        let league = scores.selectedLeague
-        let games = scores.displayedGames(for: [], dayOffset: day)
-        let failure = scores.fetchFailure(for: day)
+    private var scheduleBoard: some View {
+        let onlyFavorites = scores.favoriteScheduleLeagues != nil
+        let leagues: Set<League> = onlyFavorites ? favoriteLeagues : [scores.selectedLeague]
+        let sections = scores.scheduleSections(leagues: leagues, favorites: onlyFavorites ? favorites.selections : nil)
+        let failure = scores.scheduleFetchFailure(leagues: leagues)
 
-        if !games.isEmpty {
+        if leagues.isEmpty {
+            emptyBoard("No favorites yet", description: "Tap the star to follow teams, or follow a team from a game.")
+        } else if !sections.isEmpty {
             List {
                 if let failure {
                     statusNotice(failure, isLive: false)
                 }
-                ForEach(games) { game in
-                    PhoneGameRow(game: game, league: league, showsLeague: false)
+                ForEach(sections) { section in
+                    Section(scores.title(for: section.offset)) {
+                        ForEach(section.games) { entry in
+                            gameLink(entry.game, league: entry.league, showsLeague: onlyFavorites)
+                        }
+                    }
                 }
             }
             .listStyle(.plain)
-            .refreshable { await scores.refreshCurrentLeague() }
+            .refreshable { await scores.refreshSchedule(leagues: leagues, force: true) }
         } else if let failure {
-            unavailable(failure)
-        } else if scores.isFetchingSelectedDay(day) || !scores.hasBoard(for: day) {
+            unavailable(failure) { await scores.refreshSchedule(leagues: leagues, force: true) }
+        } else if !scores.hasLoadedSchedule(leagues: leagues) {
             loading
         } else {
-            emptyBoard(scores.emptyMessage(for: day), description: "Choose another date or league.")
+            emptyBoard("No games in this schedule", description: "Showing yesterday, today and the next seven days.")
+        }
+    }
+
+    private func gameLink(_ game: GameSummary, league: League, showsLeague: Bool) -> some View {
+        let followed = favorites.favorites(for: league)
+        let highlighted = followed.contains(game.awayTeam.id) || followed.contains(game.homeTeam.id)
+        return NavigationLink {
+            GameDetailView(game: game, league: league)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            followingAction(game.awayTeam, league: league)
+                            followingAction(game.homeTeam, league: league)
+                        } label: {
+                            Label("Follow teams", systemImage: highlighted ? "star.fill" : "star")
+                        }
+                    }
+                }
+        } label: {
+            PhoneGameRow(game: game, league: league, showsLeague: showsLeague, highlighted: highlighted)
+        }
+        .contextMenu {
+            followingAction(game.awayTeam, league: league)
+            followingAction(game.homeTeam, league: league)
+        }
+    }
+
+    private func followingAction(_ team: TeamScore, league: League) -> some View {
+        let following = favorites.isFavorite(teamID: team.id, in: league)
+        return Button {
+            favorites.toggle(teamID: team.id, name: team.name, in: league)
+        } label: {
+            Label(
+                following ? "Unfollow \(team.name)" : "Follow \(team.name)",
+                systemImage: following ? "star.slash" : "star"
+            )
         }
     }
 
@@ -153,20 +220,23 @@ private struct PhoneScoreboard: View {
         }
     }
 
-    private func unavailable(_ failure: ScoreFetchFailure) -> some View {
+    private func unavailable(
+        _ failure: ScoreFetchFailure, retry: @escaping @MainActor () async -> Void
+    ) -> some View {
         ContentUnavailableView {
             Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "wifi.exclamationmark")
         } description: {
             Text(failure.message)
         } actions: {
-            Button("Try Again") { Task { await scores.refreshCurrentLeague() } }
+            Button("Try Again") { Task { await retry() } }
                 .buttonStyle(.borderedProminent)
         }
     }
 
     private func statusNotice(_ failure: ScoreFetchFailure, isLive: Bool) -> some View {
         let offline = failure == .noInternet
-        let message = isLive ? "Some live scores may be missing or out of date." : "Showing saved scores."
+        let message = isLive ? "Some live scores may be missing or out of date."
+            : "Some dates may be missing or out of date."
         return Label(
             offline ? "Offline. \(message)" : message,
             systemImage: offline ? "wifi.slash" : "exclamationmark.circle"
@@ -180,6 +250,7 @@ private struct PhoneGameRow: View {
     let game: GameSummary
     let league: League
     let showsLeague: Bool
+    let highlighted: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -187,16 +258,33 @@ private struct PhoneGameRow: View {
             teamLine(game.homeTeam, opponent: game.awayTeam)
 
             HStack(spacing: 6) {
+                if highlighted {
+                    Image(systemName: "star.fill")
+                        .foregroundStyle(BrandPalette.accent)
+                        .accessibilityLabel("Favorite")
+                }
                 if showsLeague {
                     Text(league.title)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
+                if game.status == .live, let excitement = game.excitement {
+                    let level = min(max(excitement / 5, 0), 1)
+                    Image(systemName: "cellularbars", variableValue: level)
+                        .foregroundStyle(BrandPalette.live)
+                        .accessibilityLabel("Excitement \(Int(level * 100)) percent")
+                }
                 if game.status == .live {
                     Circle()
                         .fill(BrandPalette.live)
                         .frame(width: 6, height: 6)
                         .accessibilityHidden(true)
+                }
+                if game.status == .scheduled,
+                   let network = game.details?.broadcast?.components(separatedBy: ", ").first {
+                    Text(network)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Text(statusLabel)
                     .monospacedDigit()

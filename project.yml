@@ -30,6 +30,10 @@ targets:
       - path: TinySportsWatchApp/Support/MockData.swift
       - path: TinySportsWatchApp/Stores/ScoresStore.swift
       - path: TinySportsWatchApp/Support/RefreshPolicy.swift
+      - path: TinySportsWatchApp/Stores/FavoritesStore.swift
+      - path: TinySportsWatchApp/Stores/GameNotificationStore.swift
+      - path: TinySportsWatchApp/Views/FavoritesView.swift
+      - path: TinySportsWatchApp/Views/GameDetailView.swift
       - path: TinySportsWatchApp/Assets.xcassets
     settings:
       base:

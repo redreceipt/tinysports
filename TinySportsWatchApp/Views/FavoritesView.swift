@@ -38,7 +38,7 @@ struct FavoritesView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Favorites")
+        .navigationTitle("Manage Favorites")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if remoteTeams.isEmpty {
@@ -47,7 +47,9 @@ struct FavoritesView: View {
         }
     }
 
+    @ViewBuilder
     private var searchField: some View {
+#if os(watchOS)
         TextFieldLink(prompt: Text("Search"), label: {
             HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -62,6 +64,10 @@ struct FavoritesView: View {
             searchText = submittedText
         })
         .foregroundStyle(.primary)
+#else
+        TextField("Search teams or fighters", text: $searchText)
+            .autocorrectionDisabled()
+#endif
     }
 
     private var hasVisibleTeams: Bool {
