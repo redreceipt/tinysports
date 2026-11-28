@@ -33,7 +33,6 @@ struct ScoreboardView: View {
         }
     }
 
-
     private var scoreboardTitle: String {
         if scoresStore.showsLive { return "Live" }
         if scoresStore.favoriteScheduleLeagues != nil { return "Favorites" }

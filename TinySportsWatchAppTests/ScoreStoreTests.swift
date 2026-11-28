@@ -577,7 +577,6 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
-
     func testScheduleSectionsIncludeFavoritesAcrossLeaguesAndStatuses() async {
         let favorite = TeamScore(id: "fav", name: "Favorite", abbreviation: "FAV", score: 1)
         let opponent = TeamScore(id: "other", name: "Other", abbreviation: "OTH", score: 0)
