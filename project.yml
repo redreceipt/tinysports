@@ -22,6 +22,8 @@ targets:
       Release: Config/Release.xcconfig
     sources:
       - path: TinySportsiOS/TinySportsPhoneApp.swift
+      - path: TinySportsiOS/GameActivityController.swift
+      - path: TinySportsLiveActivity/GameActivityAttributes.swift
       - path: TinySportsWatchApp/Models/ScoreModels.swift
       - path: TinySportsWatchApp/Models/TeamCatalog.swift
       - path: TinySportsWatchApp/Services/APIClient.swift
@@ -58,6 +60,33 @@ targets:
       - target: TinySports Watch
         embed: true
         link: false
+      - target: TinySportsLiveActivity
+        embed: true
+        link: false
+  TinySportsLiveActivity:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: TinySportsLiveActivity
+        excludes: [Info.plist]
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        DEVELOPMENT_TEAM: 3GY3KC5KC7
+        GENERATE_INFOPLIST_FILE: false
+        INFOPLIST_FILE: TinySportsLiveActivity/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.redreceipt.tinysports.liveactivity
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+      configs:
+        Debug:
+          CODE_SIGN_IDENTITY: Apple Development
+          CODE_SIGN_STYLE: Automatic
+        Release:
+          CODE_SIGN_IDENTITY: Apple Distribution
+          CODE_SIGN_STYLE: Manual
+          PROVISIONING_PROFILE_SPECIFIER: match AppStore com.redreceipt.tinysports.liveactivity
   TinySports Watch:
     type: application
     platform: watchOS

@@ -32,14 +32,22 @@ jobs:
         run: bash ci_scripts/select-xcode-27.sh
       - name: Build iPhone and embedded watch apps (unsigned)
         run: |
-          xcodebuild build -scheme TinySports -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tinysports" CODE_SIGNING_ALLOWED=NO
+          log="$RUNNER_TEMP/tinysports-build.log"
+          if ! xcodebuild build -scheme TinySports -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tinysports" CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+            tail -n 160 "$log"
+            grep -E '(^|[[:space:]])(error:|fatal error:|ld:)' "$log" | head -n 8 |
+              while IFS= read -r line; do printf '::error::%s\n' "$line"; done || true
+            exit 1
+          fi
       - name: Verify independent watch app in the companion bundle
         run: |
           set -euo pipefail
           phone="$RUNNER_TEMP/tinysports/Build/Products/Release-iphoneos/TinySports.app"
           watch="$phone/Watch/TinySports Watch.app/Info.plist"
           test -x "$phone/TinySports"
+          test -d "$phone/PlugIns/TinySportsLiveActivity.appex"
+          test "$(plutil -extract NSSupportsLiveActivities raw -o - "$phone/Info.plist")" = true
           python3 -c 'import plistlib, sys; families = plistlib.load(open(sys.argv[1], "rb"))["UIDeviceFamily"]; sys.exit(0 if {1, 2}.issubset(families) else f"Expected iPhone and iPad device families, got {families}")' "$phone/Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw -o - "$phone/Info.plist")" = com.redreceipt.tinysports
           test "$(plutil -extract CFBundleIdentifier raw -o - "$watch")" = com.redreceipt.tinysports.watchkitapp
