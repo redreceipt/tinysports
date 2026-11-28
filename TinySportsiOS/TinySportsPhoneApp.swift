@@ -14,6 +14,7 @@ struct TinySportsPhoneApp: App {
 private struct PhoneScoreboard: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var scores: ScoresStore
+    @State private var pagePosition: ScoresStore.Filter = .live
     @StateObject private var favorites: FavoritesStore
     @StateObject private var gameNotifications: GameNotificationStore
     @StateObject private var liveActivity = GameActivityController()
@@ -30,13 +31,7 @@ private struct PhoneScoreboard: View {
 
     var body: some View {
         NavigationStack {
-            TabView(selection: filterSelection) {
-                ForEach(ScoresStore.Filter.ordered, id: \.self) { filter in
-                    filterPage(filter)
-                        .tag(filter)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            ScoreboardPager(position: $pagePosition, commit: commitPage, page: filterPage)
             .navigationTitle(boardTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -79,25 +74,27 @@ private struct PhoneScoreboard: View {
         }
     }
 
-    private var filterSelection: Binding<ScoresStore.Filter> {
-        Binding(get: { scores.currentFilter }, set: { scores.selectFilter($0, favoriteLeagues: favoriteLeagues) })
+    private func commitPage(_ filter: ScoresStore.Filter) {
+        scores.selectFilter(filter, favoriteLeagues: favoriteLeagues)
+    }
+
+    private func openPage(_ filter: ScoresStore.Filter) {
+        // A menu jump may be nonadjacent; don't animate through every league.
+        pagePosition = filter
+        commitPage(filter)
     }
 
     @ViewBuilder
     private func filterPage(_ filter: ScoresStore.Filter) -> some View {
-        if filter.isNear(scores.currentFilter) {
-            switch filter {
-            case .live:
-                liveBoard
-            case .favorites:
-                scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
-            case .pins:
-                pinnedBoard
-            case .league(let league):
-                scheduleBoard(leagues: [league], onlyFavorites: false)
-            }
-        } else {
-            Color.clear
+        switch filter {
+        case .live:
+            liveBoard
+        case .favorites:
+            scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
+        case .pins:
+            pinnedBoard
+        case .league(let league):
+            scheduleBoard(leagues: [league], onlyFavorites: false)
         }
     }
 
@@ -114,11 +111,9 @@ private struct PhoneScoreboard: View {
 
     private var scoreboardMenu: some View {
         Menu {
-            menuItem("Live", selected: scores.showsLive) { scores.showLive() }
-            menuItem("Favorites", selected: scores.favoriteScheduleLeagues != nil) {
-                scores.showFavorites(leagues: favoriteLeagues)
-            }
-            menuItem("Pinned Games", selected: scores.currentFilter == .pins) { scores.showPins() }
+            menuItem("Live", selected: pagePosition == .live) { openPage(.live) }
+            menuItem("Favorites", selected: pagePosition == .favorites) { openPage(.favorites) }
+            menuItem("Pinned Games", selected: pagePosition == .pins) { openPage(.pins) }
             Section("Live Activities") {
                 Toggle("Auto-track favorites and pins", isOn: $autoTrackLive)
                 if liveActivity.trackedKey != nil {
@@ -127,9 +122,9 @@ private struct PhoneScoreboard: View {
             }
             Section("Leagues") {
                 ForEach(League.allCases) { league in
-                    let selected = scores.currentFilter == .league(league)
+                    let selected = pagePosition == .league(league)
                     menuItem(league.title, selected: selected) {
-                        scores.show(league)
+                        openPage(.league(league))
                     }
                 }
             }
@@ -360,7 +355,7 @@ private struct PhoneScoreboard: View {
             Text(description)
         } actions: {
             if showsLiveShortcut {
-                Button("See all live games") { scores.showLive() }
+                Button("See all live games") { openPage(.live) }
             }
         }
     }

@@ -22,6 +22,7 @@ targets:
       Release: Config/Release.xcconfig
     sources:
       - path: TinySportsiOS/TinySportsPhoneApp.swift
+      - path: TinySportsWatchApp/Views/ScoreboardPager.swift
       - path: TinySportsiOS/GameActivityController.swift
       - path: TinySportsLiveActivity/GameActivityAttributes.swift
       - path: TinySportsWatchApp/Models/ScoreModels.swift
