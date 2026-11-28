@@ -35,6 +35,18 @@ private struct PhoneScoreboard: View {
                     scheduleBoard
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 16)
+                    .onEnded { value in
+                        scores.swipeFilter(
+                            horizontal: value.translation.width,
+                            vertical: value.translation.height,
+                            favoriteLeagues: favoriteLeagues
+                        )
+                    }
+            )
             .navigationTitle(boardTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

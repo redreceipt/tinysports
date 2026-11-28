@@ -17,6 +17,18 @@ struct ScoreboardView: View {
                 dayPager
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16)
+                .onEnded { value in
+                    scoresStore.swipeFilter(
+                        horizontal: value.translation.width,
+                        vertical: value.translation.height,
+                        favoriteLeagues: favoriteLeagues
+                    )
+                }
+        )
         .onChange(of: favoriteLeagues) { _, leagues in
             if scoresStore.favoriteScheduleLeagues != nil { scoresStore.showFavorites(leagues: leagues) }
         }
