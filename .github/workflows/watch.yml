@@ -22,7 +22,7 @@ jobs:
     container: ghcr.io/realm/swiftlint:latest
     steps:
       - uses: actions/checkout@v4
-      - run: swiftlint --strict
+      - run: swiftlint lint --strict --reporter github-actions-logging
 
   ios-release-build:
     runs-on: xcode-27
