@@ -133,33 +133,45 @@ struct GameSummary: Codable, Hashable, Identifiable {
         guard let details else { return nil }
         switch league {
         case .nfl, .cfb:
-            guard status == .live else { return details.note ?? details.series }
-            if let spot = details.ballSpot {
-                return "\(details.downAndDistance ?? "Ball") at \(spot)"
-            }
-            return details.downAndDistance ?? details.situation
+            return footballCardContext(details)
         case .nba, .cbb:
             if status == .live, let play = details.lastPlay { return play }
             return details.note ?? details.series
         case .mlb:
-            if status == .live { return details.situation }
-            if status == .final, let away = awayTeam.hits, let home = homeTeam.hits {
-                return "Hits: \(awayTeam.abbreviation) \(away) · \(homeTeam.abbreviation) \(home)"
-            }
-            if let series = details.series ?? details.note { return series }
-            if status == .scheduled, let starters = details.leaders, starters.count == 2,
-               starters.allSatisfy({ $0.label.hasSuffix(" SP") }) {
-                return "SP: \(starters[0].name) vs. \(starters[1].name)"
-            }
-            return nil
+            return baseballCardContext(details)
         case .ufc:
-            if status == .final, let result = details.result {
-                return [result, details.note].compactMap { $0 }.joined(separator: " · ")
-            }
-            let rounds = details.scheduledRounds.map { "\($0) rounds" }
-            let info = [details.note, rounds].compactMap { $0 }.joined(separator: " · ")
-            return info.isEmpty ? nil : info
+            return fightCardContext(details)
         }
+    }
+
+    private func footballCardContext(_ details: GameDetails) -> String? {
+        guard status == .live else { return details.note ?? details.series }
+        if let spot = details.ballSpot {
+            return "\(details.downAndDistance ?? "Ball") at \(spot)"
+        }
+        return details.downAndDistance ?? details.situation
+    }
+
+    private func baseballCardContext(_ details: GameDetails) -> String? {
+        if status == .live { return details.situation }
+        if status == .final, let away = awayTeam.hits, let home = homeTeam.hits {
+            return "Hits: \(awayTeam.abbreviation) \(away) · \(homeTeam.abbreviation) \(home)"
+        }
+        if let series = details.series ?? details.note { return series }
+        if status == .scheduled, let starters = details.leaders, starters.count == 2,
+           starters.allSatisfy({ $0.label.hasSuffix(" SP") }) {
+            return "SP: \(starters[0].name) vs. \(starters[1].name)"
+        }
+        return nil
+    }
+
+    private func fightCardContext(_ details: GameDetails) -> String? {
+        if status == .final, let result = details.result {
+            return [result, details.note].compactMap { $0 }.joined(separator: " · ")
+        }
+        let rounds = details.scheduledRounds.map { "\($0) rounds" }
+        let info = [details.note, rounds].compactMap { $0 }.joined(separator: " · ")
+        return info.isEmpty ? nil : info
     }
 
     var statusText: String {
