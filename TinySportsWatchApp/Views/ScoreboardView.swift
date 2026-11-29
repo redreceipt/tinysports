@@ -454,11 +454,6 @@ private struct ScoreboardMenuView: View {
                     dismiss()
                 }
 
-                menuRow(title: "Pinned Games", isSelected: selected == .pins) {
-                    open(.pins)
-                    dismiss()
-                }
-
                 ForEach(League.allCases) { league in
                     menuRow(
                         title: league.title,
