@@ -24,7 +24,6 @@ final class ScoresStore: ObservableObject {
 
     @Published private(set) var pinnedGames: [PinnedGame] = []
     private static let pinsKey = "scores.pinnedGames.v1"
-    @Published private var showsPinnedGames = false
 
     private static let defaultSelectedDayOffset = 0
     private static let defaultPreviousDayOffset = -1
@@ -217,7 +216,7 @@ final class ScoresStore: ObservableObject {
         refreshTask?.cancel()
 
         // Scene activation owns startup. Reuse a fresh or in-progress selected board.
-        let overview = showsLive || showsPinnedGames || favoriteScheduleLeagues != nil
+        let overview = showsLive || favoriteScheduleLeagues != nil
         let shouldRefreshInitially = refreshImmediately
             && (overview || showsLeagueSchedule || !hasFreshSelectedDayFetch())
 
@@ -251,10 +250,9 @@ final class ScoresStore: ObservableObject {
     enum Filter: Hashable {
         case live
         case favorites
-        case pins
         case league(League)
 
-        static let ordered: [Filter] = [.live, .favorites, .pins] + League.allCases.map(Self.league)
+        static let ordered: [Filter] = [.live, .favorites] + League.allCases.map(Self.league)
 
         // Give the native pager real content to reveal on either side, without constructing every list.
         func isNear(_ selected: Filter) -> Bool {
@@ -266,7 +264,6 @@ final class ScoresStore: ObservableObject {
 
     var currentFilter: Filter {
         if showsLive { return .live }
-        if showsPinnedGames { return .pins }
         if favoriteScheduleLeagues != nil { return .favorites }
         return .league(selectedLeague)
     }
@@ -279,15 +276,12 @@ final class ScoresStore: ObservableObject {
             showLive()
         case .favorites:
             showFavorites(leagues: favoriteLeagues)
-        case .pins:
-            showPins()
         case .league(let league):
             show(league)
         }
     }
 
     func showLive() {
-        showsPinnedGames = false
         favoriteScheduleLeagues = nil
         showsLive = true
 
@@ -299,7 +293,6 @@ final class ScoresStore: ObservableObject {
 
     func showFavorites(leagues: Set<League>) {
         guard favoriteScheduleLeagues != leagues else { return }
-        showsPinnedGames = false
         favoriteScheduleLeagues = leagues
         showsLive = false
         if isActive {
@@ -308,8 +301,7 @@ final class ScoresStore: ObservableObject {
     }
 
     func show(_ league: League) {
-        let wasOverview = showsLive || showsPinnedGames || favoriteScheduleLeagues != nil
-        showsPinnedGames = false
+        let wasOverview = showsLive || favoriteScheduleLeagues != nil
         favoriteScheduleLeagues = nil
         showsLive = false
         if wasOverview {
@@ -328,13 +320,6 @@ final class ScoresStore: ObservableObject {
             await refreshVisibleRange(showSpinnerForSelectedDay: true)
             restartActiveRefreshLoopAfterSelectionChange()
         }
-    }
-
-    func showPins() {
-        showsLive = false
-        favoriteScheduleLeagues = nil
-        showsPinnedGames = true
-        if isActive { startActiveRefreshLoop(refreshImmediately: true) }
     }
 
     func isPinned(_ game: GameSummary, league: League) -> Bool {
@@ -416,6 +401,28 @@ final class ScoresStore: ObservableObject {
         return relevant.values.first { $0 == .noInternet } ?? relevant.values.first
     }
 
+    // Favorites is the home for every pin. Live and league boards show only relevant pins.
+    func pinnedGames(for filter: Filter, dayOffset offset: Int? = nil) -> [PinnedGame] {
+        pinnedGames.filter { pin in
+            switch filter {
+            case .live:
+                return pin.game.status == .live
+            case .favorites:
+                return true
+            case .league(let league):
+                return pin.league == league && (offset == nil || offset == dayOffset(for: pin.game.startTime))
+            }
+        }
+    }
+
+    func refreshFavorites(
+        leagues: Set<League>, offsets: [Int] = ScoresStore.scheduleOffsets, force: Bool = false
+    ) async {
+        async let favorites: Void = refreshSchedule(leagues: leagues, offsets: offsets, force: force)
+        async let pins: Void = refreshPinnedGames(force: force)
+        _ = await (favorites, pins)
+    }
+
     func refreshPinnedGames(force: Bool = false) async {
         rollOverScoreboardDayIfNeeded()
         for key in pinnedRefreshKeys {
@@ -426,13 +433,12 @@ final class ScoresStore: ObservableObject {
 
     func refreshCurrentLeague() async {
         rollOverScoreboardDayIfNeeded()
-        if showsPinnedGames { return await refreshPinnedGames() }
         if showsLive {
             return await refreshLive()
         }
 
         if let leagues = favoriteScheduleLeagues {
-            return await refreshSchedule(leagues: leagues, offsets: [0, -1])
+            return await refreshFavorites(leagues: leagues, offsets: [0, -1])
         }
         if showsLeagueSchedule {
             return await refreshSchedule(leagues: [selectedLeague], offsets: [0, -1])
@@ -444,13 +450,12 @@ final class ScoresStore: ObservableObject {
 
     func refreshVisibleRange(showSpinnerForSelectedDay: Bool = false) async {
         rollOverScoreboardDayIfNeeded()
-        if showsPinnedGames { return await refreshPinnedGames() }
         if showsLive {
             return await refreshLive()
         }
 
         if let leagues = favoriteScheduleLeagues {
-            return await refreshSchedule(leagues: leagues)
+            return await refreshFavorites(leagues: leagues)
         }
         if showsLeagueSchedule {
             return await refreshSchedule(leagues: [selectedLeague])
@@ -704,20 +709,23 @@ final class ScoresStore: ObservableObject {
     }
 
     func activeRefreshIntervalSeconds(referenceDate: Date = Date()) -> Int {
-        if showsPinnedGames {
-            return pinnedGames.map {
-                Self.activeRefreshIntervalSeconds(for: [$0.game], dayOffset: dayOffset(for: $0.game.startTime),
-                                                  referenceDate: referenceDate)
-            }.min() ?? RefreshPolicy.quietIntervalSeconds
-        }
         if showsLive {
             return RefreshPolicy.liveIntervalSeconds
         }
         if let leagues = favoriteScheduleLeagues {
-            return leagues.map {
+            let intervals = leagues.map {
                 Self.activeRefreshIntervalSeconds(for: games(for: $0, dayOffset: 0), dayOffset: 0,
                                                   referenceDate: referenceDate)
-            }.min() ?? RefreshPolicy.quietIntervalSeconds
+            }
+            let keys = pinnedRefreshKeys
+            let pinIntervals = pinnedGames.compactMap { pin -> Int? in
+                let offset = dayOffset(for: pin.game.startTime)
+                guard keys.contains(ScoreboardKey(league: pin.league, dayOffset: offset)) else { return nil }
+                return Self.activeRefreshIntervalSeconds(
+                    for: [pin.game], dayOffset: offset, referenceDate: referenceDate
+                )
+            }
+            return (intervals + pinIntervals).min() ?? RefreshPolicy.quietIntervalSeconds
         }
 
         return Self.activeRefreshIntervalSeconds(
@@ -758,6 +766,15 @@ final class ScoresStore: ObservableObject {
                 boards[ScoreboardKey(league: league, dayOffset: offset)] != nil
             }
         }
+    }
+
+    func activityCandidates(favorites: [League: Set<String>], pinnedIDs: Set<String>) -> [LiveGame] {
+        let matching = liveGames(for: favorites).filter { entry in
+            let followed = favorites[entry.league, default: []]
+            return pinnedIDs.contains(entry.id) || followed.contains(entry.game.awayTeam.id)
+                || followed.contains(entry.game.homeTeam.id)
+        }
+        return matching.filter { pinnedIDs.contains($0.id) } + matching.filter { !pinnedIDs.contains($0.id) }
     }
 
     func liveGames(for favorites: [League: Set<String>]) -> [LiveGame] {
@@ -822,12 +839,14 @@ final class ScoresStore: ObservableObject {
         }
 
         offsets.append(contentsOf: futureDayOffsetsForDisplay)
+        let pinOffsets = pinnedGames(for: .league(selectedLeague)).map { dayOffset(for: $0.game.startTime) }
+        offsets.append(contentsOf: pinOffsets.filter { Self.scheduleOffsets.contains($0) })
 
         if !offsets.contains(selectedDayOffset) {
             offsets.append(selectedDayOffset)
         }
 
-        return offsets.sorted()
+        return Set(offsets).sorted()
     }
 
     private var keepsFootballDatesVisible: Bool {

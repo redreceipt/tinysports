@@ -65,7 +65,7 @@ private final class CloudSettingsSync: ObservableObject {
 
     private let defaults: UserDefaults
     private let device: String
-    private let container: CKContainer
+    private lazy var container = CKContainer(identifier: Self.identifier)
     private var cachedAccount: String?
     private var document: CloudSettingsDocument
     private var lastRevisionDate: Date
@@ -78,7 +78,6 @@ private final class CloudSettingsSync: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        container = CKContainer(identifier: Self.identifier)
         device = defaults.string(forKey: Self.localDeviceKey) ?? UUID().uuidString
         defaults.set(device, forKey: Self.localDeviceKey)
         let account = defaults.string(forKey: Self.cachedAccountKey)
@@ -154,6 +153,8 @@ private final class CloudSettingsSync: ObservableObject {
         }
 
         do {
+            guard try await container.accountStatus() == .available else { return }
+            try Task.checkCancellation()
             let identity = try await container.userRecordID().recordName
             let database = container.privateCloudDatabase
             for _ in 0 ..< 3 {

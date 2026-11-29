@@ -1,6 +1,28 @@
 import SwiftUI
 
+/// The destination follows the scoreboard's published updates instead of freezing at tap time.
+struct CurrentGameDetail: View {
+    @ObservedObject var scores: ScoresStore
+    let snapshot: GameSummary
+    let league: League
+
+    var body: some View {
+        GameDetailView(game: latest, league: league)
+    }
+
+    private var latest: GameSummary {
+        let calendar = Calendar.scoreboard
+        let day = calendar.dateComponents([.day], from: calendar.startOfDay(for: Date()),
+                                          to: calendar.startOfDay(for: snapshot.startTime)).day ?? 0
+        let key = ScoresStore.ScoreboardKey(league: league, dayOffset: day)
+        return scores.boards[key]?.games.first { $0.id == snapshot.id }
+            ?? scores.pinnedGames.first { $0.league == league && $0.game.id == snapshot.id }?.game
+            ?? snapshot
+    }
+}
+
 struct GameDetailView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let game: GameSummary
     let league: League
 
@@ -12,33 +34,40 @@ struct GameDetailView: View {
                 header
             }
 
-            if league != .ufc, hasLinescores {
-                Section("Box Score") {
-                    linescoreGrid
+            if game.status == .live, hasLiveContext {
+                Section("Live game") {
+                    infoRow("Possession", details.possession)
+                    infoRow("Down & distance", details.downAndDistance)
+                    infoRow("Ball spot", details.ballSpot)
+                    if details.redZone == true {
+                        Label("Red zone", systemImage: "flag.fill")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    if details.downAndDistance == nil, details.ballSpot == nil {
+                        infoRow(league == .mlb ? "Count & runners" : "Situation", details.situation)
+                    }
+                    infoRow("Latest play", details.lastPlay)
+                    infoRow("Drive", details.drive)
                 }
             }
 
-            if game.status == .live,
-               details.situation != nil || details.lastPlay != nil {
-                Section("Now") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let situation = details.situation {
-                            Text(situation)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(details.redZone == true ? BrandPalette.live : .primary)
-                        }
+            if game.status != .final, let broadcast = details.broadcast {
+                Section("Broadcast") {
+                    Label(broadcast, systemImage: "tv")
+                        .font(.footnote)
+                }
+            }
 
-                        if let lastPlay = details.lastPlay {
-                            Text(lastPlay)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+            if league != .ufc, hasLinescores {
+                Section("Box Score") { linescoreGrid }
+            }
 
-                        if let drive = details.drive {
-                            Text("Drive: \(drive)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+            if let stats = details.teamStats, !stats.isEmpty {
+                Section("Team Stats") {
+                    ForEach(stats, id: \.label) { stat in
+                        let away = "\(game.awayTeam.abbreviation) \(stat.away)"
+                        let home = "\(game.homeTeam.abbreviation) \(stat.home)"
+                        infoRow(stat.label, "\(away) · \(home)")
                     }
                 }
             }
@@ -59,14 +88,19 @@ struct GameDetailView: View {
             Section("Info") {
                 // Full names live here so the scoreboard header stays abbreviations only.
                 if league != .ufc {
-                    infoRow("Matchup", "\(game.awayTeam.name) at \(game.homeTeam.name)")
+                    let separator = details.neutralSite == true ? "vs." : "at"
+                    infoRow("Matchup", "\(game.awayTeam.name) \(separator) \(game.homeTeam.name)")
                 }
                 infoRow(league == .ufc ? "Card start" : "Start",
-                        game.startTime.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()))
+                        startLabel)
                 infoRow("Event", details.event)
                 infoRow("Series", details.series)
                 infoRow("Venue", [details.venue, details.location].compactMap { $0 }.joined(separator: "\n"))
-                infoRow("TV", details.broadcast)
+                if details.neutralSite == true { infoRow("Site", "Neutral venue") }
+                if league == .ufc, let rounds = details.scheduledRounds {
+                    infoRow("Scheduled rounds", "\(rounds)")
+                }
+                if game.status == .final { infoRow("Broadcast", details.broadcast) }
                 infoRow("Line", details.odds)
             }
         }
@@ -74,9 +108,21 @@ struct GameDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private var startLabel: String {
+        if game.status == .scheduled, league != .ufc, game.startTimeConfirmed == false {
+            return game.startTime.formatted(.dateTime.weekday(.abbreviated).month().day()) + " · Time TBD"
+        }
+        return game.startTime.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute())
+    }
+
+    private var hasLiveContext: Bool {
+        [details.situation, details.lastPlay, details.downAndDistance, details.ballSpot, details.drive]
+            .contains { $0 != nil }
+    }
+
     @ViewBuilder
     private var winChance: some View {
-        if let home = details.homeWinProbability {
+        if let home = details.homeWinProbability, home.isFinite, (0 ... 1).contains(home) {
             let (team, chance) = home >= 0.5 ? (game.homeTeam, home) : (game.awayTeam, 1 - home)
             Text("\(team.abbreviation) \(Int((chance * 100).rounded()))% to win")
                 .font(.caption2.weight(.semibold))
@@ -103,6 +149,7 @@ struct GameDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 status
+                meter
                 winChance
                 competitorRow(game.awayTeam, opponent: game.homeTeam)
                 competitorRow(game.homeTeam, opponent: game.awayTeam)
@@ -123,11 +170,20 @@ struct GameDetailView: View {
                     scoreColumn(game.homeTeam, opponent: game.awayTeam)
                 }
                 status
+                meter
                 winChance
                 result
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var meter: some View {
+        if game.status == .live, let excitement = game.excitement, excitement.isFinite {
+            GameExcitementMeter(score: excitement)
+                .font(.caption.weight(.semibold))
         }
     }
 
@@ -137,11 +193,12 @@ struct GameDetailView: View {
             .foregroundStyle(statusColor)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+            .accessibilityLabel(game.status == .live ? "Live, \(statusText)" : statusText)
     }
 
     private var statusColor: Color {
         switch game.status {
-        case .live: return BrandPalette.live
+        case .live: return .primary
         case .scheduled: return .primary
         case .final: return .secondary
         }
@@ -169,7 +226,7 @@ struct GameDetailView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText(value: Double(team.score)))
-                    .animation(.snappy, value: team.score)
+                    .animation(reduceMotion ? nil : .snappy, value: team.score)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -223,6 +280,7 @@ struct GameDetailView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2)
                     .foregroundStyle(BrandPalette.win)
+                    .accessibilityLabel("Winner")
             }
         }
         .foregroundStyle(game.status != .scheduled && fighter.winner == false ? .secondary : .primary)
@@ -238,8 +296,8 @@ struct GameDetailView: View {
         let periods = (0 ..< periodCount).map(periodLabel)
         let innings = { (team: TeamScore) -> [String] in
             let lines = team.linescores ?? []
-            // Home teams skip the bottom of the 9th when already ahead.
-            return (0 ..< periodCount).map { $0 < lines.count ? lines[$0] : (game.status == .final ? "X" : "") }
+            // Missing periods are not necessarily a skipped MLB inning.
+            return (0 ..< periodCount).map { $0 < lines.count ? lines[$0] : "–" }
         }
 
         if league == .mlb, game.awayTeam.hits != nil {

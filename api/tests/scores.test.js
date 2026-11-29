@@ -646,3 +646,68 @@ test("fetchLeagueTeams requests an expanded team catalog", async () => {
   assert.equal(requestedURL.pathname.endsWith("/teams"), true);
   assert.equal(requestedURL.searchParams.get("limit"), "1000");
 });
+
+test("broadcast context prioritizes US national TV, deduplicates, and falls back to the fight listing", () => {
+  const event = eventWithState("in");
+  const comp = event.competitions[0];
+  const geo = (shortName, medium, market, region = "us") =>
+    ({ type: { shortName: medium }, market: { type: market }, media: { shortName }, region });
+  comp.broadcasts = [{ market: "home", names: ["Local Sports"] }, { market: "national", names: ["espn"] }];
+  comp.geoBroadcasts = [geo("Radio", "Radio", "National"), geo("ESPN", "TV", "National"),
+    geo("CBC", "TV", "National", "ca"), geo("Local Sports", "TV", "Home")];
+  const details = normalizeScoreboard({ events: [event] }, "nba").games[0].details;
+  assert.equal(details.primaryBroadcast, "ESPN");
+  assert.equal(details.broadcast, "ESPN, Local Sports");
+  const fight = { ...comp, id: "fight", status: event.status, broadcasts: [], geoBroadcasts: [],
+    broadcast: "ESPN+", format: { regulation: { periods: 5 } }, type: { abbreviation: "Heavyweight" } };
+  const fightDetails = normalizeScoreboard({ events: [{ ...event, competitions: [fight] }] }, "ufc").games[0].details;
+  assert.equal(fightDetails.primaryBroadcast, "ESPN+");
+  assert.equal(fightDetails.scheduledRounds, 5);
+  assert.equal(fightDetails.note, "Heavyweight");
+});
+
+test("football spot uses the labeled field side, never the raw absolute yard line", () => {
+  const event = eventWithState("in");
+  const comp = event.competitions[0];
+  comp.competitors = [{ id: "1", homeAway: "home", team: { abbreviation: "CLE" } }];
+  comp.situation = { downDistanceText: "3rd & 2 at BUF 17", possession: 1, yardLine: 83 };
+  for (const league of ["nfl", "cfb"]) {
+    const details = normalizeScoreboard({ events: [event] }, league).games[0].details;
+    assert.equal(details.downAndDistance, "3rd & 2");
+    assert.equal(details.ballSpot, "BUF 17");
+    assert.equal(details.possession, "CLE");
+  }
+  comp.situation = { shortDownDistanceText: "1st & 10", possessionText: "50", yardLine: 50 };
+  assert.equal(normalizeScoreboard({ events: [event] }, "cfb").games[0].details.ballSpot, "50");
+  comp.situation = { shortDownDistanceText: "1st & 10", yardLine: 73 };
+  assert.equal(normalizeScoreboard({ events: [event] }, "nfl").games[0].details.ballSpot, null);
+});
+
+test("NBA and college team comparisons show game totals and omit season stats or missing values", () => {
+  const event = eventWithState("post");
+  const comp = event.competitions[0];
+  const team = (homeAway, score, stats) => ({ homeAway, score,
+    statistics: Object.entries(stats).map(([name, displayValue]) => ({ name, displayValue })) });
+  comp.neutralSite = true;
+  comp.competitors = [team("away", "102", { points: "102", fieldGoalPct: "49.9%", rebounds: "42" }),
+    team("home", "99", { points: "99", fieldGoalPct: "48", rebounds: "40", assists: "20" })];
+  for (const league of ["nba", "cbb"]) {
+    const details = normalizeScoreboard({ events: [event] }, league).games[0].details;
+    assert.deepEqual(details.teamStats, [
+      { label: "Field goals", away: "49.9%", home: "48%" },
+      { label: "Rebounds", away: "42", home: "40" }
+    ]);
+    assert.equal(details.neutralSite, true);
+  }
+  comp.competitors[0].statistics[0].displayValue = "2391";
+  assert.deepEqual(normalizeScoreboard({ events: [event] }, "nba").games[0].details.teamStats, []);
+  const scheduled = { ...event, status: eventWithState("pre").status };
+  assert.equal(normalizeScoreboard({ events: [scheduled] }, "cbb").games[0].details.teamStats, null);
+});
+
+test("MLB live count does not invent missing balls and strikes", () => {
+  const event = eventWithState("in");
+  event.competitions[0].situation = { outs: 2, onSecond: true };
+  const { details } = normalizeScoreboard({ events: [event] }, "mlb").games[0];
+  assert.equal(details.situation, "2 outs · On 2nd");
+});

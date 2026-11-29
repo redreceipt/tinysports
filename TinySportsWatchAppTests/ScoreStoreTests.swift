@@ -658,9 +658,9 @@ final class ScoreStoreTests: XCTestCase {
 
     func testNativePagerOrderAndAdjacentContent() {
         typealias Filter = ScoresStore.Filter
-        XCTAssertEqual(Filter.ordered, [.live, .favorites, .pins] + League.allCases.map(Filter.league))
+        XCTAssertEqual(Filter.ordered, [.live, .favorites] + League.allCases.map(Filter.league))
         XCTAssertEqual(Filter.ordered.filter { $0.isNear(.live) }, [.live, .favorites])
-        XCTAssertEqual(Filter.ordered.filter { $0.isNear(.favorites) }, [.live, .favorites, .pins])
+        XCTAssertEqual(Filter.ordered.filter { $0.isNear(.favorites) }, [.live, .favorites, .league(.nfl)])
         XCTAssertEqual(Filter.ordered.filter { $0.isNear(.league(.ufc)) }, [.league(.cbb), .league(.ufc)])
     }
 
@@ -675,11 +675,25 @@ final class ScoreStoreTests: XCTestCase {
         let reopened = ScoresStore(service: PreviewScoresService(), userDefaults: defaults, showsLive: true)
         XCTAssertEqual(reopened.pinnedGames.map(\.league), [.cfb, .nfl])
         XCTAssertTrue(reopened.isPinned(game, league: .nfl))
-        reopened.selectFilter(.pins, favoriteLeagues: [])
-        XCTAssertEqual(reopened.currentFilter, .pins)
         reopened.togglePin(game, league: .nfl)
         XCTAssertFalse(reopened.isPinned(game, league: .nfl))
         XCTAssertTrue(reopened.isPinned(game, league: .cfb))
+    }
+
+    func testPinsAreScopedToRelevantBoardsWithoutASeparateTab() {
+        let store = ScoresStore(service: PreviewScoresService(), userDefaults: makeIsolatedDefaults())
+        let ongoing = makeGame(id: "live", status: .live, dayOffset: 0)
+        let upcoming = makeGame(id: "upcoming", status: .scheduled, dayOffset: 1)
+        let finished = makeGame(id: "final", status: .final, dayOffset: -1)
+        store.togglePin(ongoing, league: .nfl)
+        store.togglePin(upcoming, league: .nfl)
+        store.togglePin(finished, league: .cfb)
+
+        XCTAssertEqual(store.pinnedGames(for: .favorites).count, 3)
+        XCTAssertEqual(store.pinnedGames(for: .live).map(\.game.id), ["live"])
+        XCTAssertEqual(store.pinnedGames(for: .league(.nfl)).map(\.game.id), ["upcoming", "live"])
+        XCTAssertEqual(store.pinnedGames(for: .league(.nfl), dayOffset: 1).map(\.game.id), ["upcoming"])
+        XCTAssertTrue(store.pinnedGames(for: .league(.cfb), dayOffset: 0).isEmpty)
     }
 
     func testPinsRefreshFromScoreboardWithoutFetchingOtherLeagues() async {
@@ -691,7 +705,7 @@ final class ScoreStoreTests: XCTestCase {
         let defaults = makeIsolatedDefaults()
         let store = ScoresStore(service: service, userDefaults: defaults)
         store.togglePin(scheduled, league: .nfl)
-        store.showPins()
+        store.showFavorites(leagues: [])
 
         await store.refreshVisibleRange()
         XCTAssertEqual(store.pinnedGames.first?.game.status, .live)
@@ -726,6 +740,27 @@ final class ScoreStoreTests: XCTestCase {
         let nflCount = await service.totalCount(for: .nfl)
         XCTAssertEqual(cfbCount, ScoresStore.scheduleOffsets.count)
         XCTAssertEqual(nflCount, 0)
+    }
+
+    func testLiveActivitiesOnlyIncludePinsAndFavoritesWithPinsFirst() async {
+        let favorite = GameSummary(
+            id: "followed", status: .live, startTime: Date(timeIntervalSince1970: 2), displayClock: "Q4",
+            homeTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 0),
+            awayTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 0)
+        )
+        let service = StubScoresService(responses: [
+            .nfl: [0: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [
+                favorite, makeGame(id: "picked", status: .live, dayOffset: 0),
+                makeGame(id: "unrelated", status: .live, dayOffset: 0),
+                makeGame(id: "final", status: .final, dayOffset: 0)
+            ])]
+        ])
+        let scores = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+        await scores.refreshVisibleRange()
+
+        let results = scores.activityCandidates(favorites: [.nfl: ["BUF"]], pinnedIDs: ["nfl:picked", "nfl:final"])
+        XCTAssertEqual(results.map(\.id), ["nfl:picked", "nfl:followed"])
+        XCTAssertTrue(scores.activityCandidates(favorites: [:], pinnedIDs: []).isEmpty)
     }
 
     func testLiveGamesSortByExcitementAfterFavorites() async {

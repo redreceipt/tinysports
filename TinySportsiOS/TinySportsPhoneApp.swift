@@ -14,10 +14,11 @@ struct TinySportsPhoneApp: App {
 private struct PhoneScoreboard: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var scores: ScoresStore
+    @State private var pagePosition: ScoresStore.Filter = .live
+    @State private var showsScoreboardSelector = false
     @StateObject private var favorites: FavoritesStore
     @StateObject private var gameNotifications: GameNotificationStore
     @StateObject private var liveActivity = GameActivityController()
-    @AppStorage("scores.autoTrackLiveActivity") private var autoTrackLive = false
     @State private var remoteTeams: [League: [TeamOption]] = [:]
     private let teamsService: any TeamsFetching
 
@@ -30,18 +31,17 @@ private struct PhoneScoreboard: View {
 
     var body: some View {
         NavigationStack {
-            TabView(selection: filterSelection) {
-                ForEach(ScoresStore.Filter.ordered, id: \.self) { filter in
-                    filterPage(filter)
-                        .tag(filter)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            ScoreboardPager(position: $pagePosition, commit: commitPage, page: filterPage)
             .navigationTitle(boardTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    scoreboardMenu
+                    Button {
+                        showsScoreboardSelector = true
+                    } label: {
+                        Label("Scoreboards", systemImage: "line.3.horizontal")
+                            .labelStyle(.iconOnly)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -55,6 +55,12 @@ private struct PhoneScoreboard: View {
                 }
             }
         }
+        .sheet(isPresented: $showsScoreboardSelector) {
+            PhoneScoreboardSelector(selected: pagePosition) { filter in
+                showsScoreboardSelector = false
+                openPage(filter)
+            }
+        }
         .modifier(CloudSettingsSyncModifier(favorites: favorites, scores: scores))
         .onChange(of: scenePhase, initial: true) { _, phase in
             scores.setActive(phase == .active)
@@ -66,11 +72,6 @@ private struct PhoneScoreboard: View {
             guard scenePhase == .active else { return }
             await refreshTrackedScores()
         }
-        .alert("TinySports Live Activity", isPresented: activityNotice) {
-            Button("OK") { liveActivity.clearNotice() }
-        } message: {
-            Text(liveActivity.notice ?? "")
-        }
         .task(id: GameNotificationStore.RefreshKey(
             active: scenePhase == .active, enabled: gameNotifications.isEnabled, favorites: favorites.selections
         )) {
@@ -80,30 +81,29 @@ private struct PhoneScoreboard: View {
         }
     }
 
-    private var filterSelection: Binding<ScoresStore.Filter> {
-        Binding(get: { scores.currentFilter }, set: { scores.selectFilter($0, favoriteLeagues: favoriteLeagues) })
+    private func commitPage(_ filter: ScoresStore.Filter) {
+        scores.selectFilter(filter, favoriteLeagues: favoriteLeagues)
+    }
+
+    private func openPage(_ filter: ScoresStore.Filter) {
+        // A menu jump may be nonadjacent; don't animate through every league.
+        pagePosition = filter
+        commitPage(filter)
     }
 
     @ViewBuilder
     private func filterPage(_ filter: ScoresStore.Filter) -> some View {
-        if filter.isNear(scores.currentFilter) {
-            switch filter {
-            case .live:
-                liveBoard
-            case .favorites:
-                scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
-            case .pins:
-                pinnedBoard
-            case .league(let league):
-                scheduleBoard(leagues: [league], onlyFavorites: false)
-            }
-        } else {
-            Color.clear
+        switch filter {
+        case .live:
+            liveBoard
+        case .favorites:
+            scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
+        case .league(let league):
+            scheduleBoard(leagues: [league], onlyFavorites: false)
         }
     }
 
     private var boardTitle: String {
-        if scores.currentFilter == .pins { return "Pinned Games" }
         if scores.showsLive { return "Live" }
         if scores.favoriteScheduleLeagues != nil { return "Favorites" }
         return scores.selectedLeague.title
@@ -113,50 +113,16 @@ private struct PhoneScoreboard: View {
         Set(favorites.selections.filter { !$0.value.isEmpty }.keys)
     }
 
-    private var scoreboardMenu: some View {
-        Menu {
-            menuItem("Live", selected: scores.showsLive) { scores.showLive() }
-            menuItem("Favorites", selected: scores.favoriteScheduleLeagues != nil) {
-                scores.showFavorites(leagues: favoriteLeagues)
-            }
-            menuItem("Pinned Games", selected: scores.currentFilter == .pins) { scores.showPins() }
-            Section("Live Activities") {
-                Toggle("Auto-track favorites and pins", isOn: $autoTrackLive)
-                if liveActivity.trackedKey != nil {
-                    Button("End Live Activity") { Task { await liveActivity.stop() } }
-                }
-            }
-            Section("Leagues") {
-                ForEach(League.allCases) { league in
-                    let selected = scores.currentFilter == .league(league)
-                    menuItem(league.title, selected: selected) {
-                        scores.show(league)
-                    }
-                }
-            }
-        } label: {
-            Label("Scoreboards", systemImage: "line.3.horizontal")
-                .labelStyle(.iconOnly)
-        }
-    }
-
-    private func menuItem(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if selected {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
-    }
-
     @ViewBuilder
     private var liveBoard: some View {
-        let games = scores.liveGames(for: favorites.selections)
+        let pins = scores.pinnedGames(for: .live)
+        let pinnedIDs = Set(pins.map(\.id))
+        let games = scores.liveGames(for: favorites.selections).filter { !pinnedIDs.contains($0.id) }
         let failure = scores.liveFetchFailure
 
-        if !games.isEmpty {
+        if !pins.isEmpty || !games.isEmpty {
             List {
+                pinnedSection(pins, showsLeague: true)
                 if let failure {
                     statusNotice(failure, isLive: true)
                 }
@@ -177,30 +143,50 @@ private struct PhoneScoreboard: View {
 
     @ViewBuilder
     private func scheduleBoard(leagues: Set<League>, onlyFavorites: Bool) -> some View {
+        let pins = scores.pinnedGames.filter { onlyFavorites || leagues.contains($0.league) }
+        let pinnedIDs = Set(pins.map(\.id))
         let sections = scores.scheduleSections(leagues: leagues, favorites: onlyFavorites ? favorites.selections : nil)
         let failure = scores.scheduleFetchFailure(leagues: leagues)
+            ?? (onlyFavorites ? scores.pinnedFetchFailure : nil)
 
-        if leagues.isEmpty {
-            emptyBoard(
-                "No favorites yet",
-                description: "Tap the star to follow teams, or follow a team from a game.",
-                showsLiveShortcut: true
-            )
-        } else if !sections.isEmpty {
+        if leagues.isEmpty && pins.isEmpty {
+            ContentUnavailableView {
+                Label("No favorites yet", systemImage: "star")
+            } description: {
+                Text("Follow teams to see their games here.")
+            } actions: {
+                NavigationLink("Manage Favorites") {
+                    FavoritesView(
+                        favoritesStore: favorites, gameNotifications: gameNotifications,
+                        teamsService: teamsService, remoteTeams: $remoteTeams
+                    )
+                }
+            }
+        } else if !pins.isEmpty || !sections.isEmpty {
             List {
+                pinnedSection(pins, showsLeague: onlyFavorites)
                 if let failure {
                     statusNotice(failure, isLive: false)
                 }
                 ForEach(sections) { section in
-                    Section(scores.title(for: section.offset)) {
-                        ForEach(section.games) { entry in
-                            gameLink(entry.game, league: entry.league, showsLeague: onlyFavorites)
+                    let games = section.games.filter { !pinnedIDs.contains($0.id) }
+                    if !games.isEmpty {
+                        Section(scores.title(for: section.offset)) {
+                            ForEach(games) { entry in
+                                gameLink(entry.game, league: entry.league, showsLeague: onlyFavorites)
+                            }
                         }
                     }
                 }
             }
             .listStyle(.plain)
-            .refreshable { await scores.refreshSchedule(leagues: leagues, force: true) }
+            .refreshable {
+                if onlyFavorites {
+                    await scores.refreshFavorites(leagues: leagues, force: true)
+                } else {
+                    await scores.refreshSchedule(leagues: leagues, force: true)
+                }
+            }
         } else if let failure {
             unavailable(failure) { await scores.refreshSchedule(leagues: leagues, force: true) }
         } else if !scores.hasLoadedSchedule(leagues: leagues) {
@@ -215,21 +201,13 @@ private struct PhoneScoreboard: View {
     }
 
     @ViewBuilder
-    private var pinnedBoard: some View {
-        if scores.pinnedGames.isEmpty {
-            emptyBoard("No pinned games", description: "Open a game or press and hold a score to pin it.",
-                       showsLiveShortcut: true)
-        } else {
-            List {
-                if let failure = scores.pinnedFetchFailure {
-                    statusNotice(failure, isLive: true)
-                }
-                ForEach(scores.pinnedGames) { pin in
-                    gameLink(pin.game, league: pin.league, showsLeague: true)
+    private func pinnedSection(_ pins: [ScoresStore.PinnedGame], showsLeague: Bool) -> some View {
+        if !pins.isEmpty {
+            Section("Pinned Games") {
+                ForEach(pins) { pin in
+                    gameLink(pin.game, league: pin.league, showsLeague: showsLeague)
                 }
             }
-            .listStyle(.plain)
-            .refreshable { await scores.refreshPinnedGames(force: true) }
         }
     }
 
@@ -237,12 +215,11 @@ private struct PhoneScoreboard: View {
         let followed = favorites.favorites(for: league)
         let highlighted = followed.contains(game.awayTeam.id) || followed.contains(game.homeTeam.id)
         return NavigationLink {
-            GameDetailView(game: game, league: league)
+            CurrentGameDetail(scores: scores, snapshot: game, league: league)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             pinAction(game, league: league)
-                            liveActivityAction(game, league: league)
                             followingAction(game.awayTeam, league: league)
                             followingAction(game.homeTeam, league: league)
                         } label: {
@@ -258,7 +235,6 @@ private struct PhoneScoreboard: View {
         }
         .contextMenu {
             pinAction(game, league: league)
-            liveActivityAction(game, league: league)
             followingAction(game.awayTeam, league: league)
             followingAction(game.homeTeam, league: league)
         }
@@ -266,62 +242,31 @@ private struct PhoneScoreboard: View {
 
     private struct ActivityRefreshKey: Equatable {
         let active: Bool
-        let automatic: Bool
-        let tracked: String?
-        let leagues: Set<League>
+        let favorites: [League: Set<String>]
+        let pins: Set<String>
     }
 
     private var activityRefreshKey: ActivityRefreshKey {
-        ActivityRefreshKey(active: scenePhase == .active, automatic: autoTrackLive, tracked: liveActivity.trackedKey,
-                           leagues: favoriteLeagues.union(scores.pinnedGames.map(\.league)))
-    }
-
-    private var activityNotice: Binding<Bool> {
-        Binding(get: { liveActivity.notice != nil }, set: { if !$0 { liveActivity.clearNotice() } })
-    }
-
-    @ViewBuilder
-    private func liveActivityAction(_ game: GameSummary, league: League) -> some View {
-        let entry = ScoresStore.LiveGame(league: league, game: game)
-        let isTracked = liveActivity.trackedKey == entry.id
-        if game.status == .live || isTracked {
-            Button {
-                Task { await liveActivity.toggle(entry) }
-            } label: {
-                Label(isTracked ? "End Live Activity" : "Track Live Activity",
-                      systemImage: isTracked ? "stop.circle" : "waveform.path")
-            }
-        }
+        ActivityRefreshKey(active: scenePhase == .active, favorites: favorites.selections,
+                           pins: Set(scores.pinnedGames.map(\.id)))
     }
 
     private func refreshTrackedScores() async {
         while !Task.isCancelled {
-            var leagues: Set<League> = []
-            if autoTrackLive {
-                leagues = favoriteLeagues.union(scores.pinnedGames.map(\.league))
-            }
-            if let activeLeague = liveActivity.trackedLeague {
-                leagues.insert(activeLeague)
-            }
-            guard !leagues.isEmpty else { return }
-
-            if !scores.showsLive {
+            let leagues = favoriteLeagues.union(scores.pinnedGames.map(\.league)).union(liveActivity.trackedLeagues)
+            if !scores.showsLive, !leagues.isEmpty {
                 await scores.refreshSchedule(leagues: leagues, offsets: [0, -1])
             }
             guard !Task.isCancelled else { return }
 
             let pinnedIDs = Set(scores.pinnedGames.map(\.id))
-            let candidates = scores.liveGames(for: favorites.selections).filter { entry in
-                let followed = favorites.favorites(for: entry.league)
-                return pinnedIDs.contains(entry.id) || followed.contains(entry.game.awayTeam.id)
-                    || followed.contains(entry.game.homeTeam.id)
-            }
-            let preferred = candidates.filter { pinnedIDs.contains($0.id) }
-                + candidates.filter { !pinnedIDs.contains($0.id) }
-            await liveActivity.reconcile(boards: Array(scores.boards.values), candidates: preferred,
-                                         automatic: autoTrackLive)
+            let selections = favorites.selections
+            let candidates = scores.activityCandidates(favorites: selections, pinnedIDs: pinnedIDs)
+            await liveActivity.reconcile(boards: Array(scores.boards.values), candidates: candidates,
+                                         pinnedIDs: pinnedIDs, favorites: selections)
+            if leagues.isEmpty { return }
             do {
-                try await Task.sleep(for: .seconds(25))
+                try await Task.sleep(for: .seconds(20))
             } catch {
                 return
             }
@@ -361,7 +306,7 @@ private struct PhoneScoreboard: View {
             Text(description)
         } actions: {
             if showsLiveShortcut {
-                Button("See all live games") { scores.showLive() }
+                Button("See all live games") { openPage(.live) }
             }
         }
     }
@@ -392,7 +337,55 @@ private struct PhoneScoreboard: View {
     }
 }
 
+private struct PhoneScoreboardSelector: View {
+    @Environment(\.dismiss) private var dismiss
+    let selected: ScoresStore.Filter
+    let select: (ScoresStore.Filter) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                row("Live", for: .live)
+                row("Favorites", for: .favorites)
+
+                Section("Leagues") {
+                    ForEach(League.allCases) { league in
+                        row(league.title, for: .league(league))
+                    }
+                }
+            }
+            .navigationTitle("Scoreboards")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, for filter: ScoresStore.Filter) -> some View {
+        Button {
+            select(filter)
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected == filter {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected == filter ? .isSelected : [])
+    }
+}
+
 private struct PhoneGameRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let game: GameSummary
     let league: League
     let showsLeague: Bool
@@ -420,35 +413,25 @@ private struct PhoneGameRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                if game.status == .live, let excitement = game.excitement {
-                    let level = min(max(excitement / 5, 0), 1)
-                    Image(systemName: "cellularbars", variableValue: level)
-                        .foregroundStyle(BrandPalette.live)
-                        .accessibilityLabel("Excitement \(Int(level * 100)) percent")
+                if game.status == .live, let excitement = game.excitement, excitement.isFinite {
+                    GameExcitementMeter(score: excitement)
                 }
                 if game.status == .live {
                     Circle()
-                        .fill(BrandPalette.live)
+                        .fill(Color.primary)
                         .frame(width: 6, height: 6)
                         .accessibilityHidden(true)
                 }
-                if game.status == .scheduled,
-                   let network = game.details?.broadcast?.components(separatedBy: ", ").first {
-                    Text(network)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
                 Text(statusLabel)
                     .monospacedDigit()
-                    .foregroundStyle(game.status == .live ? BrandPalette.live : Color.secondary)
+                    .foregroundStyle(game.status == .live ? Color.primary : .secondary)
+                    .accessibilityLabel(game.status == .live ? "Live, \(statusLabel)" : statusLabel)
             }
             .font(.caption.weight(.semibold))
 
-            if league == .ufc, let result = game.details?.result {
-                Text(result)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            GameCardNotes(game: game, league: league)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
@@ -456,7 +439,7 @@ private struct PhoneGameRow: View {
 
     private var statusLabel: String {
         guard league == .ufc, game.status == .scheduled else { return game.statusText }
-        return game.details?.note ?? GameStatus.scheduled.label
+        return GameStatus.scheduled.label
     }
 
     private func teamLine(_ team: TeamScore, opponent: TeamScore) -> some View {
@@ -469,8 +452,15 @@ private struct PhoneGameRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text(team.name)
-                .font(.headline.width(.condensed))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(team.name)
+                    .font(.headline.width(.condensed))
+                if game.status == .scheduled, let record = team.record, !record.isEmpty {
+                    Text(record)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
             if game.status == .live, game.details?.possession == team.id {
                 Image(systemName: "football.fill")
                     .font(.caption)
@@ -487,7 +477,7 @@ private struct PhoneGameRow: View {
                 Text(team.score, format: .number)
                     .font(.title3.weight(.bold).monospacedDigit())
                     .contentTransition(.numericText(value: Double(team.score)))
-                    .animation(.snappy, value: team.score)
+                    .animation(reduceMotion ? nil : .snappy, value: team.score)
             }
         }
         .foregroundStyle(lost ? .secondary : .primary)

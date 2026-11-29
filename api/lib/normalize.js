@@ -87,7 +87,7 @@ function fightResult(competition) {
 }
 
 function teamAbbreviation(competition, teamID) {
-  return (competition?.competitors ?? []).find((team) => team.id === teamID)?.team?.abbreviation ?? null;
+  return (competition?.competitors ?? []).find((team) => teamID != null && String(team.id) === String(teamID))?.team?.abbreviation ?? null;
 }
 
 function situationText(situation, league, possession) {
@@ -102,7 +102,8 @@ function situationText(situation, league, possession) {
 
     const bases = ["1st", "2nd", "3rd"].filter((_, index) => situation[["onFirst", "onSecond", "onThird"][index]]);
     return [
-      `${situation.balls ?? 0}-${situation.strikes ?? 0}, ${situation.outs} out${situation.outs === 1 ? "" : "s"}`,
+      [situation.balls != null && situation.strikes != null ? `${situation.balls}-${situation.strikes}` : null,
+        `${situation.outs} out${situation.outs === 1 ? "" : "s"}`].filter(Boolean).join(", "),
       bases.length ? `On ${bases.join(", ")}` : null
     ].filter(Boolean).join(" · ");
   }
@@ -157,17 +158,77 @@ function normalizeLeaders(competition, league, status) {
   return leaders.filter(Boolean);
 }
 
+function cleanText(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function broadcastNames(competition) {
+  const geo = (competition?.geoBroadcasts ?? []).filter((entry) => {
+    const medium = entry?.type?.shortName?.toLowerCase();
+    return (medium === "tv" || medium === "streaming") && (!entry.region || entry.region.toLowerCase() === "us");
+  });
+  const listed = competition?.broadcasts ?? [];
+  const national = (entry) => String(entry?.market?.type ?? entry?.market ?? "").toLowerCase() === "national";
+  const media = (items) => items.map((entry) => entry?.media?.shortName);
+  const names = (items) => items.flatMap((entry) => entry?.names ?? []);
+  const candidates = [
+    ...media(geo.filter(national)), ...names(listed.filter(national)),
+    ...media(geo), ...names(listed)
+  ];
+  if (!candidates.some(cleanText)) candidates.push(competition?.broadcast);
+  const unique = new Map();
+  for (const candidate of candidates.map(cleanText).filter(Boolean)) {
+    const key = candidate.toLowerCase();
+    if (!unique.has(key)) unique.set(key, candidate);
+  }
+  return [...unique.values()];
+}
+
+function footballFieldPosition(situation) {
+  const down = cleanText(situation?.downDistanceText) ?? cleanText(situation?.shortDownDistanceText);
+  const split = down?.match(/^(.+?)\s+at\s+(.+)$/i);
+  const spot = [cleanText(situation?.possessionText), cleanText(split?.[2])]
+    .find((value) => value && /^(?:[\w.-]+\s+(?:[1-9]|[1-4]\d)|50)$/.test(value));
+  return {
+    downAndDistance: cleanText(split?.[1]) ?? down,
+    // Absolute yardLine doesn't identify the side of the field; use the labeled spot only.
+    ballSpot: spot ?? null
+  };
+}
+
+function basketballStats(competition, status) {
+  if (status === "scheduled") return null;
+  const stats = (side) => {
+    const team = competition?.competitors?.find((entry) => entry.homeAway === side);
+    const values = Object.fromEntries((team?.statistics ?? []).map((stat) => [stat.name, cleanText(stat.displayValue)]));
+    // Some scoreboard feeds carry season context; only show a comparison if both points
+    // totals match the game score.
+    return values.points != null && team?.score != null && Number(values.points) === Number(team.score) ? values : {};
+  };
+  const away = stats("away");
+  const home = stats("home");
+  return [
+    ["Field goals", "fieldGoalPct", "%"], ["Three-pointers", "threePointFieldGoalPct", "%"],
+    ["Free throws", "freeThrowPct", "%"], ["Rebounds", "rebounds", ""], ["Assists", "assists", ""]
+  ].flatMap(([label, key, suffix]) => away[key] && home[key]
+    ? [{ label, away: away[key].endsWith(suffix) ? away[key] : away[key] + suffix,
+      home: home[key].endsWith(suffix) ? home[key] : home[key] + suffix }]
+    : []);
+}
+
 function normalizeDetails(event, competition, league, status, market) {
   const venue = competition?.venue;
   const odds = competition?.odds?.[0];
-  const broadcasts = [...new Set((competition?.broadcasts ?? []).flatMap((broadcast) => broadcast?.names ?? []))];
+  const broadcasts = broadcastNames(competition);
   const live = status === "live";
   const situation = live ? competition?.situation : null;
   const lastPlay = situation?.lastPlay;
-  const possession = teamAbbreviation(competition, situation?.possession);
+  const football = league === "nfl" || league === "cfb";
+  const possession = football ? teamAbbreviation(competition, situation?.possession) : null;
   // Football tags plays with the offense, not who acted (a defensive timeout reads as the offense's).
   const lastPlayTeam = league === "nfl" || league === "cfb" ? null : teamAbbreviation(competition, lastPlay?.team?.id);
-  const drive = lastPlay?.drive?.description;
+  const drive = football ? lastPlay?.drive?.description : null;
+  const rounds = competition?.format?.regulation?.periods;
 
   return {
     note: (league === "ufc" ? competition?.type?.abbreviation : competition?.notes?.[0]?.headline) || null,
@@ -177,6 +238,11 @@ function normalizeDetails(event, competition, league, status, market) {
     venue: venue?.fullName || null,
     location: [venue?.address?.city, venue?.address?.state].filter(Boolean).join(", ") || null,
     broadcast: broadcasts.join(", ") || null,
+    primaryBroadcast: broadcasts[0] ?? null,
+    neutralSite: competition?.neutralSite === true ? true : null,
+    scheduledRounds: league === "ufc" && Number.isInteger(rounds) && rounds > 0 ? rounds : null,
+    ...(football && live ? footballFieldPosition(situation) : {}),
+    teamStats: league === "nba" || league === "cbb" ? basketballStats(competition, status) : null,
     odds: status === "scheduled" && odds
       ? [odds.details, odds.overUnder != null ? `O/U ${odds.overUnder}` : null].filter(Boolean).join(" · ") || null
       : null,

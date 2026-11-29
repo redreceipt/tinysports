@@ -3,18 +3,20 @@ import SwiftUI
 struct ScoreboardView: View {
     @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
+    let manageFavorites: () -> Void
     // Bound to the store directly, the pager re-renders mid-push and strands its page
     // indicator on the pushed screen until the crown turns (#127).
     @State private var selectedDayOffsets: [League: Int] = [:]
+    @State private var knownDayOffsets: [League: [Int]] = [:]
+    @State private var pagePosition: ScoresStore.Filter = .live
 
     var body: some View {
-        TabView(selection: filterSelection) {
-            ForEach(ScoresStore.Filter.ordered, id: \.self) { filter in
-                filterPage(filter)
-                    .tag(filter)
-            }
+        ScoreboardPager(position: $pagePosition, commit: commitPage, page: filterPage)
+        .onChange(of: scoresStore.currentFilter, initial: true) { _, current in
+            if pagePosition != current { pagePosition = current }
+            rememberVisibleDays()
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        .onChange(of: scoresStore.availableDayOffsets) { _, _ in rememberVisibleDays() }
         .onChange(of: favoriteLeagues) { _, leagues in
             if scoresStore.favoriteScheduleLeagues != nil { scoresStore.showFavorites(leagues: leagues) }
         }
@@ -23,44 +25,51 @@ struct ScoreboardView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
-                    ScoreboardMenuView(scoresStore: scoresStore, favoriteLeagues: favoriteLeagues)
+                    ScoreboardMenuView(selected: pagePosition, open: openPage)
                 } label: {
                     Image(systemName: "line.3.horizontal")
+                        .accessibilityLabel("Scoreboards")
                 }
             }
         }
     }
 
-    private var filterSelection: Binding<ScoresStore.Filter> {
-        Binding(
-            get: { scoresStore.currentFilter },
-            set: { scoresStore.selectFilter($0, favoriteLeagues: favoriteLeagues) }
-        )
+    private func commitPage(_ filter: ScoresStore.Filter) {
+        scoresStore.selectFilter(filter, favoriteLeagues: favoriteLeagues)
+        rememberVisibleDays()
+    }
+
+    private func openPage(_ filter: ScoresStore.Filter) {
+        pagePosition = filter
+        commitPage(filter)
+    }
+
+    private func rememberVisibleDays() {
+        guard case .league(let league) = scoresStore.currentFilter else { return }
+        let offsets = scoresStore.availableDayOffsets
+        if knownDayOffsets[league] != offsets {
+            knownDayOffsets[league] = offsets
+        }
     }
 
     @ViewBuilder
     private func filterPage(_ filter: ScoresStore.Filter) -> some View {
-        if filter.isNear(scoresStore.currentFilter) {
-            switch filter {
-            case .live:
-                liveContent
-            case .favorites:
-                favoriteContent
-            case .pins:
-                pinnedContent
-            case .league(let league):
-                dayPager(for: league)
-            }
-        } else {
-            Color.clear
+        switch filter {
+        case .live:
+            liveContent
+        case .favorites:
+            favoriteContent
+        case .league(let league):
+            dayPager(for: league)
         }
     }
 
     private var scoreboardTitle: String {
-        if scoresStore.currentFilter == .pins { return "Pinned Games" }
         if scoresStore.showsLive { return "Live" }
         if scoresStore.favoriteScheduleLeagues != nil { return "Favorites" }
-        return scoresStore.title(for: scoresStore.selectedDayOffset)
+        let league = scoresStore.selectedLeague.title
+        let date = scoresStore.title(for: scoresStore.selectedDayOffset)
+        return "\(league) · \(date)"
     }
 
     private var favoriteLeagues: Set<League> {
@@ -70,27 +79,38 @@ struct ScoreboardView: View {
     @ViewBuilder
     private var favoriteContent: some View {
         let leagues = favoriteLeagues
+        let pins = scoresStore.pinnedGames(for: .favorites)
+        let pinnedIDs = Set(pins.map(\.id))
         let sections = scoresStore.scheduleSections(leagues: leagues, favorites: favoritesStore.selections)
+        let failure = scoresStore.scheduleFetchFailure(leagues: leagues) ?? scoresStore.pinnedFetchFailure
 
-        if leagues.isEmpty {
-            Text("Tap the star to follow teams.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        } else if !sections.isEmpty {
+        if leagues.isEmpty && pins.isEmpty {
+            ContentUnavailableView {
+                Label("No favorites yet", systemImage: "star")
+            } description: {
+                Text("Follow teams to see their games here.")
+            } actions: {
+                Button("Manage Favorites", action: manageFavorites)
+            }
+        } else if !pins.isEmpty || !sections.isEmpty {
             List {
-                if let failure = scoresStore.scheduleFetchFailure(leagues: leagues) {
+                pinnedSection(pins)
+                if let failure {
                     Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "exclamationmark.circle")
                         .font(.caption2)
                 }
                 ForEach(sections) { section in
-                    Section(scoresStore.title(for: section.offset)) {
-                        ForEach(section.games, content: overviewGameRow)
+                    let games = section.games.filter { !pinnedIDs.contains($0.id) }
+                    if !games.isEmpty {
+                        Section(scoresStore.title(for: section.offset)) {
+                            ForEach(games, content: overviewGameRow)
+                        }
                     }
                 }
             }
-            .refreshable { await scoresStore.refreshSchedule(leagues: leagues, force: true) }
-        } else if let failure = scoresStore.scheduleFetchFailure(leagues: leagues) {
-            unavailable(failure) { await scoresStore.refreshSchedule(leagues: leagues, force: true) }
+            .refreshable { await scoresStore.refreshFavorites(leagues: leagues, force: true) }
+        } else if let failure {
+            unavailable(failure) { await scoresStore.refreshFavorites(leagues: leagues, force: true) }
         } else if !scoresStore.hasLoadedSchedule(leagues: leagues) {
             ProgressView("Loading scores")
         } else {
@@ -102,10 +122,13 @@ struct ScoreboardView: View {
 
     @ViewBuilder
     private var liveContent: some View {
-        let liveGames = scoresStore.liveGames(for: favoritesStore.selections)
+        let pins = scoresStore.pinnedGames(for: .live)
+        let pinnedIDs = Set(pins.map(\.id))
+        let liveGames = scoresStore.liveGames(for: favoritesStore.selections).filter { !pinnedIDs.contains($0.id) }
 
-        if !liveGames.isEmpty {
+        if !pins.isEmpty || !liveGames.isEmpty {
             List {
+                pinnedSection(pins)
                 if scoresStore.liveFetchFailure == .noInternet {
                     Label("Offline · scores may be out of date", systemImage: "wifi.slash")
                         .font(.caption2)
@@ -127,30 +150,19 @@ struct ScoreboardView: View {
     }
 
     @ViewBuilder
-    private var pinnedContent: some View {
-        if scoresStore.pinnedGames.isEmpty {
-            Text("Open a game and tap the pin to keep it here.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            List {
-                if let failure = scoresStore.pinnedFetchFailure {
-                    Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "exclamationmark.circle")
-                        .font(.caption2)
-                }
-                ForEach(scoresStore.pinnedGames) { pin in
+    private func pinnedSection(_ pins: [ScoresStore.PinnedGame]) -> some View {
+        if !pins.isEmpty {
+            Section("Pinned Games") {
+                ForEach(pins) { pin in
                     overviewGameRow(.init(league: pin.league, game: pin.game))
                 }
             }
-            .refreshable { await scoresStore.refreshPinnedGames(force: true) }
         }
     }
 
     private func gameDetail(_ game: GameSummary, league: League) -> some View {
         let pinned = scoresStore.isPinned(game, league: league)
-        return GameDetailView(game: game, league: league)
+        return CurrentGameDetail(scores: scoresStore, snapshot: game, league: league)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -182,8 +194,7 @@ struct ScoreboardView: View {
 
     private func dayPager(for league: League) -> some View {
         let isSelected = scoresStore.currentFilter == .league(league)
-        let visibleDay = selectedDayOffsets[league, default: 0]
-        let offsets = isSelected ? scoresStore.availableDayOffsets : [visibleDay]
+        let offsets = knownDayOffsets[league] ?? [0]
         let selection = Binding(
             get: { selectedDayOffsets[league, default: 0] },
             set: { newDay in
@@ -217,18 +228,21 @@ struct ScoreboardView: View {
     @ViewBuilder
     private func dayContent(for dayOffset: Int, league: League) -> some View {
         let favorites = favoritesStore.favorites(for: league)
+        let pins = scoresStore.pinnedGames(for: .league(league), dayOffset: dayOffset)
+        let pinnedIDs = Set(pins.map(\.game.id))
         let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset, league: league)
+            .filter { !pinnedIDs.contains($0.id) }
 
         let failure = scoresStore.fetchFailure(for: dayOffset, league: league)
-        if games.isEmpty, let failure {
+        if pins.isEmpty, games.isEmpty, let failure {
             unavailable(failure) {
                 await scoresStore.refresh(league: league, dayOffset: dayOffset, force: true)
             }
-        } else if games.isEmpty, !scoresStore.hasBoard(for: dayOffset, league: league),
+        } else if pins.isEmpty, games.isEmpty, !scoresStore.hasBoard(for: dayOffset, league: league),
                   dayOffset == selectedDayOffsets[league, default: 0] {
             ProgressView("Loading scores")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if games.isEmpty {
+        } else if pins.isEmpty && games.isEmpty {
             Text(scoresStore.emptyMessage(for: dayOffset))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -236,6 +250,7 @@ struct ScoreboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
+                pinnedSection(pins)
                 if failure == .noInternet {
                     Label("Offline · showing saved scores", systemImage: "wifi.slash")
                         .font(.caption2)
@@ -283,6 +298,7 @@ struct ScoreboardView: View {
 }
 
 private struct GameRowView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let game: GameSummary
     let league: League
     @ObservedObject var favoritesStore: FavoritesStore
@@ -305,6 +321,7 @@ private struct GameRowView: View {
                     Image(systemName: "star.fill")
                         .font(.caption2)
                         .foregroundStyle(BrandPalette.accent)
+                        .accessibilityLabel("Favorite")
                 }
 
                 if pinned {
@@ -321,28 +338,21 @@ private struct GameRowView: View {
 
                 Spacer(minLength: 0)
 
-                if game.status == .scheduled,
-                   let network = game.details?.broadcast?.components(separatedBy: ", ").first {
-                    Text(network)
-                        .font(.footnote.width(.condensed))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                if game.status == .live, let excitement = game.excitement {
-                    // ~5 is a tight finish or late upset; blowouts score ~0 and show empty bars.
-                    Image(systemName: "cellularbars", variableValue: min(excitement / 5, 1))
+                if game.status == .live, let excitement = game.excitement, excitement.isFinite {
+                    GameExcitementMeter(score: excitement, compact: true)
                         .font(.caption2)
-                        .foregroundStyle(BrandPalette.live)
-                        .accessibilityLabel("Excitement \(Int(min(excitement / 5, 1) * 100)) percent")
                 }
 
                 Text(statusLabel)
                     .font(.footnote.weight(.semibold).width(.condensed).monospacedDigit())
-                    .foregroundStyle(game.status == .live ? BrandPalette.live : .secondary)
+                    .foregroundStyle(game.status == .live ? Color.primary : .secondary)
+                    .accessibilityLabel(game.status == .live ? "Live, \(statusLabel)" : statusLabel)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
+            GameCardNotes(game: game, league: league, compact: true)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
     }
@@ -350,7 +360,7 @@ private struct GameRowView: View {
     private var statusLabel: String {
         // Scheduled UFC bouts share the card start time, so show the bout instead of repeating it.
         guard league == .ufc, game.status == .scheduled else { return game.statusText }
-        return game.details?.note ?? GameStatus.scheduled.label
+        return GameStatus.scheduled.label
     }
 
     private func fighterLine(_ fighter: TeamScore) -> some View {
@@ -370,6 +380,7 @@ private struct GameRowView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2)
                     .foregroundStyle(BrandPalette.win)
+                    .accessibilityLabel("Winner")
             }
 
             Spacer()
@@ -380,6 +391,7 @@ private struct GameRowView: View {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.caption)
                     .foregroundStyle(isFavorite ? BrandPalette.accent : .secondary)
+                    .accessibilityLabel(isFavorite ? "Unfollow \(fighter.name)" : "Follow \(fighter.name)")
             }
             .buttonStyle(.plain)
         }
@@ -414,7 +426,7 @@ private struct GameRowView: View {
                 Text("\(team.score)")
                     .font(.scoreboard(.title2))
                     .contentTransition(.numericText(value: Double(team.score)))
-                    .animation(.snappy, value: team.score)
+                    .animation(reduceMotion ? nil : .snappy, value: team.score)
             }
         }
         .foregroundStyle(lost ? .secondary : .primary)
@@ -423,33 +435,28 @@ private struct GameRowView: View {
 
 private struct ScoreboardMenuView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var scoresStore: ScoresStore
-    let favoriteLeagues: Set<League>
+    let selected: ScoresStore.Filter
+    let open: (ScoresStore.Filter) -> Void
 
     var body: some View {
         List {
             Section("League") {
-                menuRow(title: "Live", isSelected: scoresStore.showsLive) {
-                    scoresStore.showLive()
+                menuRow(title: "Live", isSelected: selected == .live) {
+                    open(.live)
                     dismiss()
                 }
 
-                menuRow(title: "Favorites", isSelected: scoresStore.favoriteScheduleLeagues != nil) {
-                    scoresStore.showFavorites(leagues: favoriteLeagues)
-                    dismiss()
-                }
-
-                menuRow(title: "Pinned Games", isSelected: scoresStore.currentFilter == .pins) {
-                    scoresStore.showPins()
+                menuRow(title: "Favorites", isSelected: selected == .favorites) {
+                    open(.favorites)
                     dismiss()
                 }
 
                 ForEach(League.allCases) { league in
                     menuRow(
                         title: league.title,
-                        isSelected: scoresStore.currentFilter == .league(league)
+                        isSelected: selected == .league(league)
                     ) {
-                        scoresStore.show(league)
+                        open(.league(league))
                         dismiss()
                     }
                 }
