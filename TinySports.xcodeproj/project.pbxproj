@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A6ED34000000000000000002 /* ScoreboardPager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6ED34000000000000000001 /* ScoreboardPager.swift */; };
+		A6ED34000000000000000003 /* ScoreboardPager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6ED34000000000000000001 /* ScoreboardPager.swift */; };
 		049E11105EF634DA5029408D /* GameNotificationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5208105FA7E242699907A1A /* GameNotificationStore.swift */; };
 		125DEF90C4D693075028D383 /* MockData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 030D8F2E17BA1F0E87F93D07 /* MockData.swift */; };
 		4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3426990445292B337784E065 /* ScoreboardView.swift */; };
@@ -98,6 +100,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A6ED34000000000000000001 /* ScoreboardPager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreboardPager.swift; sourceTree = "<group>"; };
 		030D8F2E17BA1F0E87F93D07 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
 		04CBC67D42ABA6DC9A49156D /* TinySports.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TinySports.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		10ED736E88AE04E73BB5967F /* FavoritesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesView.swift; sourceTree = "<group>"; };
@@ -204,6 +207,7 @@
 			isa = PBXGroup;
 			children = (
 				10ED736E88AE04E73BB5967F /* FavoritesView.swift */,
+				A6ED34000000000000000001 /* ScoreboardPager.swift */,
 				5B5C1375F8172044B6E7C9C4 /* GameDetailView.swift */,
 				F9A4A2152B234465A6BDFAB7 /* RootTabView.swift */,
 				3426990445292B337784E065 /* ScoreboardView.swift */,
@@ -404,6 +408,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D5A6C01DEC0DE1907A00000A /* TinySportsPhoneApp.swift in Sources */,
+				A6ED34000000000000000002 /* ScoreboardPager.swift in Sources */,
 				AC7A1100000000000000000f /* GameActivityAttributes.swift in Sources */,
 				AC7A11000000000000000010 /* GameActivityController.swift in Sources */,
 				D5A6C01DEC0DE1907A00000B /* ScoreModels.swift in Sources */,
@@ -438,6 +443,7 @@
 				BB4447CBFBA5BCB94D36628D /* ScoreModels.swift in Sources */,
 				4FA03121AB0ADF1D75B8F825 /* ScoreboardView.swift in Sources */,
 				F8D9E2DEA131600E643D7E1E /* ScoresStore.swift in Sources */,
+				A6ED34000000000000000003 /* ScoreboardPager.swift in Sources */,
 				60AF7F679EB90883E5F8A98C /* TeamCatalog.swift in Sources */,
 				B628E8BFBC6431C1D99E1404 /* TinySportsApp.swift in Sources */,
 			);

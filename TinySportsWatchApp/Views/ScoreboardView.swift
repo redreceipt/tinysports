@@ -6,15 +6,16 @@ struct ScoreboardView: View {
     // Bound to the store directly, the pager re-renders mid-push and strands its page
     // indicator on the pushed screen until the crown turns (#127).
     @State private var selectedDayOffsets: [League: Int] = [:]
+    @State private var knownDayOffsets: [League: [Int]] = [:]
+    @State private var pagePosition: ScoresStore.Filter = .live
 
     var body: some View {
-        TabView(selection: filterSelection) {
-            ForEach(ScoresStore.Filter.ordered, id: \.self) { filter in
-                filterPage(filter)
-                    .tag(filter)
-            }
+        ScoreboardPager(position: $pagePosition, commit: commitPage, page: filterPage)
+        .onChange(of: scoresStore.currentFilter, initial: true) { _, current in
+            if pagePosition != current { pagePosition = current }
+            rememberVisibleDays()
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        .onChange(of: scoresStore.availableDayOffsets) { _, _ in rememberVisibleDays() }
         .onChange(of: favoriteLeagues) { _, leagues in
             if scoresStore.favoriteScheduleLeagues != nil { scoresStore.showFavorites(leagues: leagues) }
         }
@@ -23,7 +24,7 @@ struct ScoreboardView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
-                    ScoreboardMenuView(scoresStore: scoresStore, favoriteLeagues: favoriteLeagues)
+                    ScoreboardMenuView(selected: pagePosition, open: openPage)
                 } label: {
                     Image(systemName: "line.3.horizontal")
                 }
@@ -31,28 +32,35 @@ struct ScoreboardView: View {
         }
     }
 
-    private var filterSelection: Binding<ScoresStore.Filter> {
-        Binding(
-            get: { scoresStore.currentFilter },
-            set: { scoresStore.selectFilter($0, favoriteLeagues: favoriteLeagues) }
-        )
+    private func commitPage(_ filter: ScoresStore.Filter) {
+        scoresStore.selectFilter(filter, favoriteLeagues: favoriteLeagues)
+        rememberVisibleDays()
+    }
+
+    private func openPage(_ filter: ScoresStore.Filter) {
+        pagePosition = filter
+        commitPage(filter)
+    }
+
+    private func rememberVisibleDays() {
+        guard case .league(let league) = scoresStore.currentFilter else { return }
+        let offsets = scoresStore.availableDayOffsets
+        if knownDayOffsets[league] != offsets {
+            knownDayOffsets[league] = offsets
+        }
     }
 
     @ViewBuilder
     private func filterPage(_ filter: ScoresStore.Filter) -> some View {
-        if filter.isNear(scoresStore.currentFilter) {
-            switch filter {
-            case .live:
-                liveContent
-            case .favorites:
-                favoriteContent
-            case .pins:
-                pinnedContent
-            case .league(let league):
-                dayPager(for: league)
-            }
-        } else {
-            Color.clear
+        switch filter {
+        case .live:
+            liveContent
+        case .favorites:
+            favoriteContent
+        case .pins:
+            pinnedContent
+        case .league(let league):
+            dayPager(for: league)
         }
     }
 
@@ -182,8 +190,7 @@ struct ScoreboardView: View {
 
     private func dayPager(for league: League) -> some View {
         let isSelected = scoresStore.currentFilter == .league(league)
-        let visibleDay = selectedDayOffsets[league, default: 0]
-        let offsets = isSelected ? scoresStore.availableDayOffsets : [visibleDay]
+        let offsets = knownDayOffsets[league] ?? [0]
         let selection = Binding(
             get: { selectedDayOffsets[league, default: 0] },
             set: { newDay in
@@ -423,33 +430,33 @@ private struct GameRowView: View {
 
 private struct ScoreboardMenuView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var scoresStore: ScoresStore
-    let favoriteLeagues: Set<League>
+    let selected: ScoresStore.Filter
+    let open: (ScoresStore.Filter) -> Void
 
     var body: some View {
         List {
             Section("League") {
-                menuRow(title: "Live", isSelected: scoresStore.showsLive) {
-                    scoresStore.showLive()
+                menuRow(title: "Live", isSelected: selected == .live) {
+                    open(.live)
                     dismiss()
                 }
 
-                menuRow(title: "Favorites", isSelected: scoresStore.favoriteScheduleLeagues != nil) {
-                    scoresStore.showFavorites(leagues: favoriteLeagues)
+                menuRow(title: "Favorites", isSelected: selected == .favorites) {
+                    open(.favorites)
                     dismiss()
                 }
 
-                menuRow(title: "Pinned Games", isSelected: scoresStore.currentFilter == .pins) {
-                    scoresStore.showPins()
+                menuRow(title: "Pinned Games", isSelected: selected == .pins) {
+                    open(.pins)
                     dismiss()
                 }
 
                 ForEach(League.allCases) { league in
                     menuRow(
                         title: league.title,
-                        isSelected: scoresStore.currentFilter == .league(league)
+                        isSelected: selected == .league(league)
                     ) {
-                        scoresStore.show(league)
+                        open(.league(league))
                         dismiss()
                     }
                 }
