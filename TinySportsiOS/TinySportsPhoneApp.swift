@@ -165,11 +165,18 @@ private struct PhoneScoreboard: View {
             ?? (onlyFavorites ? scores.pinnedFetchFailure : nil)
 
         if leagues.isEmpty && pins.isEmpty {
-            emptyBoard(
-                "No favorites yet",
-                description: "Tap the star to follow teams, or follow a team from a game.",
-                showsLiveShortcut: true
-            )
+            ContentUnavailableView {
+                Label("No favorites yet", systemImage: "star")
+            } description: {
+                Text("Follow teams to see their games here.")
+            } actions: {
+                NavigationLink("Manage Favorites") {
+                    FavoritesView(
+                        favoritesStore: favorites, gameNotifications: gameNotifications,
+                        teamsService: teamsService, remoteTeams: $remoteTeams
+                    )
+                }
+            }
         } else if !pins.isEmpty || !sections.isEmpty {
             List {
                 pinnedSection(pins, showsLeague: onlyFavorites)

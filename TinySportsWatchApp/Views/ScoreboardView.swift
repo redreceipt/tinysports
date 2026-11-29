@@ -3,6 +3,7 @@ import SwiftUI
 struct ScoreboardView: View {
     @ObservedObject var scoresStore: ScoresStore
     @ObservedObject var favoritesStore: FavoritesStore
+    let manageFavorites: () -> Void
     // Bound to the store directly, the pager re-renders mid-push and strands its page
     // indicator on the pushed screen until the crown turns (#127).
     @State private var selectedDayOffsets: [League: Int] = [:]
@@ -27,6 +28,7 @@ struct ScoreboardView: View {
                     ScoreboardMenuView(selected: pagePosition, open: openPage)
                 } label: {
                     Image(systemName: "line.3.horizontal")
+                        .accessibilityLabel("Scoreboards")
                 }
             }
         }
@@ -65,7 +67,9 @@ struct ScoreboardView: View {
     private var scoreboardTitle: String {
         if scoresStore.showsLive { return "Live" }
         if scoresStore.favoriteScheduleLeagues != nil { return "Favorites" }
-        return scoresStore.title(for: scoresStore.selectedDayOffset)
+        let league = scoresStore.selectedLeague.title
+        let date = scoresStore.title(for: scoresStore.selectedDayOffset)
+        return "\(league) · \(date)"
     }
 
     private var favoriteLeagues: Set<League> {
@@ -81,9 +85,13 @@ struct ScoreboardView: View {
         let failure = scoresStore.scheduleFetchFailure(leagues: leagues) ?? scoresStore.pinnedFetchFailure
 
         if leagues.isEmpty && pins.isEmpty {
-            Text("Tap the star to follow teams.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            ContentUnavailableView {
+                Label("No favorites yet", systemImage: "star")
+            } description: {
+                Text("Follow teams to see their games here.")
+            } actions: {
+                Button("Manage Favorites", action: manageFavorites)
+            }
         } else if !pins.isEmpty || !sections.isEmpty {
             List {
                 pinnedSection(pins)
@@ -443,6 +451,11 @@ private struct ScoreboardMenuView: View {
 
                 menuRow(title: "Favorites", isSelected: selected == .favorites) {
                     open(.favorites)
+                    dismiss()
+                }
+
+                menuRow(title: "Pinned Games", isSelected: selected == .pins) {
+                    open(.pins)
                     dismiss()
                 }
 
