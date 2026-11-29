@@ -17,8 +17,7 @@ struct RootTabView: View {
                             FavoritesView(favoritesStore: favoritesStore, gameNotifications: gameNotifications,
                                           teamsService: teamsService, remoteTeams: $remoteTeams)
                         } label: {
-                            Label("Manage Favorites", systemImage: "star.fill")
-                                .labelStyle(.iconOnly)
+                            Image(systemName: "star.fill")
                         }
                     }
                 }
