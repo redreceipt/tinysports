@@ -9,11 +9,14 @@ struct FavoritesView: View {
     @Binding var remoteTeams: [League: [TeamOption]]
 
     @State private var searchText = ""
+    @State private var unavailableLeagues: Set<League> = []
+    @State private var isLoadingCatalog = false
 
     var body: some View {
         List {
             currentFavorites
             FavoriteSearchField(text: $searchText)
+            catalogStatus
             if query.isEmpty {
                 browseLeagues
                 alerts
@@ -23,11 +26,8 @@ struct FavoritesView: View {
         }
         .navigationTitle("Manage Favorites")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if remoteTeams.isEmpty {
-                await loadRemoteTeams()
-            }
-        }
+        .task { await loadRemoteTeams() }
+        .refreshable { await loadRemoteTeams(force: true) }
     }
 
     private var query: String {
@@ -92,6 +92,21 @@ struct FavoritesView: View {
         }
     }
 
+    @ViewBuilder
+    private var catalogStatus: some View {
+        if !unavailableLeagues.isEmpty {
+            Section {
+                Label("Some teams may be missing", systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                Text("Saved favorites and the built-in teams are still available.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Retry Team List") { Task { await loadRemoteTeams() } }
+                    .disabled(isLoadingCatalog)
+            }
+        }
+    }
+
     private var alerts: some View {
         Section {
             Toggle("Game start alerts", isOn: Binding(
@@ -103,8 +118,8 @@ struct FavoritesView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } footer: {
-            Text("5 min before favorite games today/tomorrow. Open daily; "
-                 + "changes while closed may be missed. No UFC alerts.")
+            Text("Alerts arrive five minutes before favorite games today and tomorrow. "
+                 + "Open TinySports daily to refresh the schedule. UFC bouts aren’t included.")
         }
     }
 
@@ -112,9 +127,17 @@ struct FavoritesView: View {
         FavoriteCatalog(league: league, favoritesStore: favoritesStore, remoteTeams: remoteTeams)
     }
 
-    private func loadRemoteTeams() async {
+    private func loadRemoteTeams(force: Bool = false) async {
+        // UFC fighters vary by bout and are followed from the scoreboard.
+        guard !isLoadingCatalog else { return }
+        let leagues = League.allCases.filter {
+            $0 != .ufc && (force || remoteTeams[$0] == nil || unavailableLeagues.contains($0))
+        }
+        guard !leagues.isEmpty else { return }
+        isLoadingCatalog = true
+        defer { isLoadingCatalog = false }
         await withTaskGroup(of: (League, [TeamOption]?).self) { group in
-            for league in League.allCases {
+            for league in leagues {
                 group.addTask {
                     do {
                         return (league, try await teamsService.fetchTeams(for: league).teams)
@@ -124,8 +147,12 @@ struct FavoritesView: View {
                 }
             }
             for await (league, teams) in group {
+                guard !Task.isCancelled else { return }
                 if let teams, !teams.isEmpty {
                     remoteTeams[league] = teams
+                    unavailableLeagues.remove(league)
+                } else {
+                    unavailableLeagues.insert(league)
                 }
             }
         }
@@ -233,7 +260,8 @@ private struct FavoriteTeamRow: View {
             }
         }
         .foregroundStyle(.primary)
-        .accessibilityLabel(team.name)
+        .accessibilityLabel(showsLeague ? "\(team.name), \(league.title)" : team.name)
+        .accessibilityValue(isFavorite ? "Following" : "Not following")
         .accessibilityHint(isFavorite ? "Remove from favorites" : "Add to favorites")
     }
 }
@@ -245,6 +273,7 @@ private struct FavoriteSearchField: View {
 #if os(watchOS)
         TextFieldLink(prompt: Text("Search"), label: {
             Label(text.isEmpty ? "Search" : text, systemImage: "magnifyingglass")
+                .accessibilityLabel(text.isEmpty ? "Search teams and fighters" : "Search: \(text)")
         }, onSubmit: { submittedText in
             text = submittedText
         })
