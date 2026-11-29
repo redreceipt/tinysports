@@ -3,115 +3,121 @@ import SwiftUI
 
 @MainActor
 final class GameActivityController: ObservableObject {
-    @Published private(set) var trackedKey: String?
-    @Published private(set) var notice: String?
+    private typealias ScoreActivity = Activity<GameActivityAttributes>
+    private static let maximumActivities = 3
+    private static let freshness: TimeInterval = 100
 
-    private var tracked: Activity<GameActivityAttributes>?
-    private var automaticallyStarted = Set<String>()
+    private var tracked: [String: ScoreActivity] = [:]
+    private var suppressedGames: Set<String> = []
 
     init() {
-        tracked = Activity<GameActivityAttributes>.activities.first
-        trackedKey = tracked?.attributes.key
-    }
-
-    var trackedLeague: League? {
-        tracked.flatMap { League(rawValue: $0.attributes.league) }
-    }
-
-    func clearNotice() { notice = nil }
-
-    func toggle(_ entry: ScoresStore.LiveGame) async {
-        if trackedKey == entry.id {
-            // Do not immediately restart an activity the user explicitly ended.
-            await stop()
-        } else {
-            await start(entry)
+        for activity in ScoreActivity.activities {
+            tracked[activity.attributes.key] = activity
         }
     }
 
-    func stop() async {
-        guard let current = tracked else { return }
-        automaticallyStarted.insert(current.attributes.key)
-        tracked = nil
-        trackedKey = nil
-        await current.end(nil, dismissalPolicy: .immediate)
+    var trackedLeagues: Set<League> {
+        Set(tracked.values.compactMap { League(rawValue: $0.attributes.league) })
     }
 
-    func reconcile(boards: [ScoreboardResponse], candidates: [ScoresStore.LiveGame], automatic: Bool) async {
-        if let current = tracked {
-            guard current.activityState == .active || current.activityState == .stale else {
-                automaticallyStarted.insert(current.attributes.key)
-                tracked = nil
-                trackedKey = nil
-                return
+    func reconcile(
+        boards: [ScoreboardResponse],
+        candidates: [ScoresStore.LiveGame],
+        pinnedIDs: Set<String>,
+        favorites: [League: Set<String>]
+    ) async {
+        let latest = boards.sorted { $0.updatedAt > $1.updatedAt }
+        for (id, activity) in tracked {
+            guard !Task.isCancelled else { return }
+            guard activity.activityState == .active || activity.activityState == .stale else {
+                tracked[id] = nil
+                // If the user dismissed it on the Lock Screen, don't immediately put it back.
+                suppressedGames.insert(id)
+                continue
             }
 
-            let match = boards.filter { $0.league.rawValue == current.attributes.league }
-                .sorted { $0.updatedAt > $1.updatedAt }
-                .lazy.compactMap { board in
-                    board.games.first { $0.id == current.attributes.gameID }.map { (board.league, $0, board.updatedAt) }
+            let attributes = activity.attributes
+            let match = latest.lazy.filter { $0.league.rawValue == attributes.league }
+                .compactMap { board in
+                    board.games.first { $0.id == attributes.gameID }.map { (board.league, $0, board.updatedAt) }
                 }.first
-            if let (league, game, updated) = match {
-                let content = activityContent(for: game, league: league, updated: updated)
-                if game.status == .final {
-                    tracked = nil
-                    trackedKey = nil
-                    await current.end(content, dismissalPolicy: .after(Date().addingTimeInterval(15 * 60)))
-                } else if game.status == .live,
-                          current.content.state != content.state || current.content.staleDate != content.staleDate {
-                    await current.update(content)
+            if let (league, game, updated) = match, game.status == .final {
+                tracked[id] = nil
+                suppressedGames.insert(id)
+                await activity.end(
+                    content(for: game, league: league, updatedAt: updated),
+                    dismissalPolicy: .after(Date().addingTimeInterval(15 * 60))
+                )
+                continue
+            }
+
+            let followed = League(rawValue: attributes.league).flatMap { favorites[$0] } ?? []
+            let teamIDs = [
+                attributes.awayID ?? match?.1.awayTeam.id,
+                attributes.homeID ?? match?.1.homeTeam.id
+            ].compactMap { $0 }
+            guard pinnedIDs.contains(id) || !followed.isDisjoint(with: teamIDs) else {
+                await stop(id)
+                continue
+            }
+
+            if let (league, game, updated) = match, game.status == .live {
+                let next = content(for: game, league: league, updatedAt: updated)
+                if next.state != activity.content.state || next.staleDate != activity.content.staleDate {
+                    await activity.update(next)
                 }
             }
-            return
         }
 
-        if automatic, let next = candidates.first(where: { !automaticallyStarted.contains($0.id) }) {
-            automaticallyStarted.insert(next.id)
-            await start(next)
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        for entry in candidates where tracked[entry.id] == nil && !suppressedGames.contains(entry.id) {
+            guard !Task.isCancelled else { return }
+            guard let board = latest.first(where: { response in
+                response.league == entry.league && response.games.contains { $0.id == entry.game.id }
+            }), let game = board.games.first(where: { $0.id == entry.game.id }), game.status == .live,
+                board.updatedAt.addingTimeInterval(Self.freshness) > Date() else { continue }
+
+            if tracked.count == Self.maximumActivities {
+                // An explicit pin gets a space without jostling the existing favorites every refresh.
+                guard pinnedIDs.contains(entry.id),
+                      let favorite = tracked.keys.sorted().first(where: { !pinnedIDs.contains($0) }) else { break }
+                await stop(favorite)
+                guard !Task.isCancelled else { return }
+            }
+            start(game, league: entry.league, updatedAt: board.updatedAt, key: entry.id)
         }
     }
 
-    @discardableResult
-    private func start(_ entry: ScoresStore.LiveGame) async -> Bool {
-        guard entry.game.status == .live else { return false }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            notice = "Live Activities are off for TinySports in Settings."
-            return false
+    private func stop(_ id: String) async {
+        if let activity = tracked.removeValue(forKey: id) {
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
+    }
 
-        notice = nil
-        await stop()
-        let game = entry.game
+    private func start(_ game: GameSummary, league: League, updatedAt: Date, key: String) {
         let attributes = GameActivityAttributes(
-            key: entry.id, league: entry.league.rawValue, gameID: game.id,
-            away: entry.league == .ufc ? game.awayTeam.name : game.awayTeam.abbreviation,
-            home: entry.league == .ufc ? game.homeTeam.name : game.homeTeam.abbreviation
+            key: key, league: league.rawValue, gameID: game.id,
+            away: league == .ufc ? game.awayTeam.name : game.awayTeam.abbreviation,
+            home: league == .ufc ? game.homeTeam.name : game.homeTeam.abbreviation,
+            awayID: game.awayTeam.id, homeID: game.homeTeam.id
         )
-        do {
-            let activity = try Activity.request(
-                attributes: attributes, content: activityContent(for: game, league: entry.league, updated: Date()),
-                pushType: nil
-            )
-            tracked = activity
-            trackedKey = entry.id
-            return true
-        } catch {
-            notice = "Couldn’t start the Live Activity. Try again from the game."
-            return false
-        }
+        // ActivityKit may limit the number of active cards. Keep the Scores view usable regardless.
+        tracked[key] = try? ScoreActivity.request(
+            attributes: attributes, content: content(for: game, league: league, updatedAt: updatedAt), pushType: nil
+        )
     }
 
-    private func activityContent(
-        for game: GameSummary, league: League, updated: Date
+    private func content(
+        for game: GameSummary, league: League, updatedAt: Date
     ) -> ActivityContent<GameActivityAttributes.ContentState> {
         let isFight = league == .ufc
         return ActivityContent(
-            state: GameActivityAttributes.ContentState(
+            state: .init(
                 awayScore: isFight ? nil : game.awayTeam.score,
                 homeScore: isFight ? nil : game.homeTeam.score,
                 status: isFight ? (game.details?.result ?? game.statusText) : game.statusText
             ),
-            staleDate: game.status == .final ? nil : updated.addingTimeInterval(100)
+            staleDate: game.status == .final ? nil : updatedAt.addingTimeInterval(Self.freshness)
         )
     }
 }

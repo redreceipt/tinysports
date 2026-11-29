@@ -12,4 +12,6 @@ struct GameActivityAttributes: ActivityAttributes {
     let gameID: String
     let away: String
     let home: String
+    let awayID: String?
+    let homeID: String?
 }
