@@ -1,4 +1,4 @@
-name: TinySports App Review preflight
+name: TinySports CloudKit signing check
 on: workflow_dispatch
 
 permissions:
@@ -6,17 +6,17 @@ permissions:
 
 jobs:
   preflight:
-    if: github.ref == 'refs/heads/rosie/review-preflight'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/rosie/cloudkit-signing-readonly'
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4'
           bundler-cache: true
-      - name: Inspect App Store Connect (read only)
+      - name: Inspect CloudKit configuration (read only)
         env:
           ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: bundle exec ruby ci_scripts/app-review-preflight.rb
+        run: bundle exec ruby ci_scripts/cloudkit-check.rb
