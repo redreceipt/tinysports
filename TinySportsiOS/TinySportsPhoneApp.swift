@@ -410,23 +410,15 @@ private struct PhoneGameRow: View {
         let broadcast = game.broadcastOnCard ?? ""
         let context = game.cardContext(for: league) ?? ""
 
+        let metadataLayout = usesStackedFooter
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+
         return layout {
             if highlighted || pinned || showsLeague || !broadcast.isEmpty || !context.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if highlighted {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(BrandPalette.accent)
-                            .accessibilityLabel("Favorite")
-                    }
-                    if pinned {
-                        Image(systemName: "pin.fill")
-                            .foregroundStyle(BrandPalette.accent)
-                            .accessibilityLabel("Pinned")
-                    }
-                    if showsLeague {
-                        Text(league.title)
-                            .fontWeight(.semibold)
-                            .fixedSize()
+                metadataLayout {
+                    if highlighted || pinned || showsLeague {
+                        footerBadges
                     }
                     if !broadcast.isEmpty {
                         Text(broadcast)
@@ -436,10 +428,20 @@ private struct PhoneGameRow: View {
                             .accessibilityLabel("Broadcast: \(broadcast)")
                     }
                     if !context.isEmpty {
-                        Text(context)
-                            .lineLimit(usesStackedFooter ? 2 : 1)
+                        if usesStackedFooter {
+                            Text(context).lineLimit(2)
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                Text(context).fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(context)
+                        }
                     }
-                    Spacer(minLength: 0)
+                    if !usesStackedFooter {
+                        Spacer(minLength: 0)
+                    }
                 }
                 .foregroundStyle(.secondary)
             }
@@ -449,6 +451,26 @@ private struct PhoneGameRow: View {
         }
         .font(.caption)
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var footerBadges: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if highlighted {
+                Image(systemName: "star.fill")
+                    .foregroundStyle(BrandPalette.accent)
+                    .accessibilityLabel("Favorite")
+            }
+            if pinned {
+                Image(systemName: "pin.fill")
+                    .foregroundStyle(BrandPalette.accent)
+                    .accessibilityLabel("Pinned")
+            }
+            if showsLeague {
+                Text(league.title)
+                    .fontWeight(.semibold)
+            }
+        }
+        .fixedSize()
     }
 
     private var status: some View {
@@ -476,23 +498,23 @@ private struct PhoneGameRow: View {
         let isFight = league == .ufc
         let lost = game.status == .final && (isFight ? team.winner == false : team.score < opponent.score)
 
-        return HStack(spacing: 6) {
-            if let rank = team.rank {
-                Text("\(rank)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                    .accessibilityLabel("Rank \(rank)")
-            }
-            Text(team.name)
-                .font(.headline.width(.condensed))
-                .fixedSize(horizontal: false, vertical: true)
-            if game.status == .live, game.details?.possession == team.id {
-                Image(systemName: "football.fill")
-                    .font(.caption)
-                    .fixedSize()
-                    .foregroundStyle(game.details?.redZone == true ? BrandPalette.live : Color.secondary)
-                    .accessibilityLabel("Has possession")
+        let hasPossession = game.status == .live && game.details?.possession == team.id
+
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    teamName(team)
+                    if team.rank != nil || hasPossession {
+                        HStack(spacing: 6) {
+                            rank(team)
+                            if hasPossession { possession }
+                        }
+                    }
+                }
+            } else {
+                rank(team)
+                teamName(team)
+                if hasPossession { possession }
             }
             Spacer(minLength: 4)
             if isFight, game.status == .final, team.winner == true {
@@ -509,5 +531,29 @@ private struct PhoneGameRow: View {
             }
         }
         .foregroundStyle(lost ? .secondary : .primary)
+    }
+    private func teamName(_ team: TeamScore) -> some View {
+        Text(team.name)
+            .font(.headline.width(.condensed))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func rank(_ team: TeamScore) -> some View {
+        if let rank = team.rank {
+            Text("\(rank)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityLabel("Rank \(rank)")
+        }
+    }
+
+    private var possession: some View {
+        Image(systemName: "football.fill")
+            .font(.caption)
+            .fixedSize()
+            .foregroundStyle(game.details?.redZone == true ? BrandPalette.live : Color.secondary)
+            .accessibilityLabel("Has possession")
     }
 }
