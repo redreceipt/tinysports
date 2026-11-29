@@ -15,6 +15,7 @@ private struct PhoneScoreboard: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var scores: ScoresStore
     @State private var pagePosition: ScoresStore.Filter = .live
+    @State private var showsScoreboardSelector = false
     @StateObject private var favorites: FavoritesStore
     @StateObject private var gameNotifications: GameNotificationStore
     @StateObject private var liveActivity = GameActivityController()
@@ -35,7 +36,12 @@ private struct PhoneScoreboard: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    scoreboardMenu
+                    Button {
+                        showsScoreboardSelector = true
+                    } label: {
+                        Label("Scoreboards", systemImage: "line.3.horizontal")
+                            .labelStyle(.iconOnly)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -47,6 +53,12 @@ private struct PhoneScoreboard: View {
                         Label("Manage Favorites", systemImage: "star.fill")
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showsScoreboardSelector) {
+            PhoneScoreboardSelector(selected: pagePosition) { filter in
+                showsScoreboardSelector = false
+                openPage(filter)
             }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -98,34 +110,6 @@ private struct PhoneScoreboard: View {
 
     private var favoriteLeagues: Set<League> {
         Set(favorites.selections.filter { !$0.value.isEmpty }.keys)
-    }
-
-    private var scoreboardMenu: some View {
-        Menu {
-            menuItem("Live", selected: pagePosition == .live) { openPage(.live) }
-            menuItem("Favorites", selected: pagePosition == .favorites) { openPage(.favorites) }
-            Section("Leagues") {
-                ForEach(League.allCases) { league in
-                    let selected = pagePosition == .league(league)
-                    menuItem(league.title, selected: selected) {
-                        openPage(.league(league))
-                    }
-                }
-            }
-        } label: {
-            Label("Scoreboards", systemImage: "line.3.horizontal")
-                .labelStyle(.iconOnly)
-        }
-    }
-
-    private func menuItem(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if selected {
-                Label(title, systemImage: "checkmark")
-            } else {
-                Text(title)
-            }
-        }
     }
 
     @ViewBuilder
@@ -349,6 +333,53 @@ private struct PhoneScoreboard: View {
         )
             .font(.footnote)
             .foregroundStyle(.secondary)
+    }
+}
+
+private struct PhoneScoreboardSelector: View {
+    @Environment(\.dismiss) private var dismiss
+    let selected: ScoresStore.Filter
+    let select: (ScoresStore.Filter) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                row("Live", for: .live)
+                row("Favorites", for: .favorites)
+
+                Section("Leagues") {
+                    ForEach(League.allCases) { league in
+                        row(league.title, for: .league(league))
+                    }
+                }
+            }
+            .navigationTitle("Scoreboards")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, for filter: ScoresStore.Filter) -> some View {
+        Button {
+            select(filter)
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected == filter {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected == filter ? .isSelected : [])
     }
 }
 
