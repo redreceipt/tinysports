@@ -57,15 +57,12 @@ struct ScoreboardView: View {
             liveContent
         case .favorites:
             favoriteContent
-        case .pins:
-            pinnedContent
         case .league(let league):
             dayPager(for: league)
         }
     }
 
     private var scoreboardTitle: String {
-        if scoresStore.currentFilter == .pins { return "Pinned Games" }
         if scoresStore.showsLive { return "Live" }
         if scoresStore.favoriteScheduleLeagues != nil { return "Favorites" }
         return scoresStore.title(for: scoresStore.selectedDayOffset)
@@ -78,27 +75,34 @@ struct ScoreboardView: View {
     @ViewBuilder
     private var favoriteContent: some View {
         let leagues = favoriteLeagues
+        let pins = scoresStore.pinnedGames(for: .favorites)
+        let pinnedIDs = Set(pins.map(\.id))
         let sections = scoresStore.scheduleSections(leagues: leagues, favorites: favoritesStore.selections)
+        let failure = scoresStore.scheduleFetchFailure(leagues: leagues) ?? scoresStore.pinnedFetchFailure
 
-        if leagues.isEmpty {
+        if leagues.isEmpty && pins.isEmpty {
             Text("Tap the star to follow teams.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        } else if !sections.isEmpty {
+        } else if !pins.isEmpty || !sections.isEmpty {
             List {
-                if let failure = scoresStore.scheduleFetchFailure(leagues: leagues) {
+                pinnedSection(pins)
+                if let failure {
                     Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "exclamationmark.circle")
                         .font(.caption2)
                 }
                 ForEach(sections) { section in
-                    Section(scoresStore.title(for: section.offset)) {
-                        ForEach(section.games, content: overviewGameRow)
+                    let games = section.games.filter { !pinnedIDs.contains($0.id) }
+                    if !games.isEmpty {
+                        Section(scoresStore.title(for: section.offset)) {
+                            ForEach(games, content: overviewGameRow)
+                        }
                     }
                 }
             }
-            .refreshable { await scoresStore.refreshSchedule(leagues: leagues, force: true) }
-        } else if let failure = scoresStore.scheduleFetchFailure(leagues: leagues) {
-            unavailable(failure) { await scoresStore.refreshSchedule(leagues: leagues, force: true) }
+            .refreshable { await scoresStore.refreshFavorites(leagues: leagues, force: true) }
+        } else if let failure {
+            unavailable(failure) { await scoresStore.refreshFavorites(leagues: leagues, force: true) }
         } else if !scoresStore.hasLoadedSchedule(leagues: leagues) {
             ProgressView("Loading scores")
         } else {
@@ -110,10 +114,13 @@ struct ScoreboardView: View {
 
     @ViewBuilder
     private var liveContent: some View {
-        let liveGames = scoresStore.liveGames(for: favoritesStore.selections)
+        let pins = scoresStore.pinnedGames(for: .live)
+        let pinnedIDs = Set(pins.map(\.id))
+        let liveGames = scoresStore.liveGames(for: favoritesStore.selections).filter { !pinnedIDs.contains($0.id) }
 
-        if !liveGames.isEmpty {
+        if !pins.isEmpty || !liveGames.isEmpty {
             List {
+                pinnedSection(pins)
                 if scoresStore.liveFetchFailure == .noInternet {
                     Label("Offline · scores may be out of date", systemImage: "wifi.slash")
                         .font(.caption2)
@@ -135,24 +142,13 @@ struct ScoreboardView: View {
     }
 
     @ViewBuilder
-    private var pinnedContent: some View {
-        if scoresStore.pinnedGames.isEmpty {
-            Text("Open a game and tap the pin to keep it here.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            List {
-                if let failure = scoresStore.pinnedFetchFailure {
-                    Label(failure.title, systemImage: failure == .noInternet ? "wifi.slash" : "exclamationmark.circle")
-                        .font(.caption2)
-                }
-                ForEach(scoresStore.pinnedGames) { pin in
+    private func pinnedSection(_ pins: [ScoresStore.PinnedGame]) -> some View {
+        if !pins.isEmpty {
+            Section("Pinned Games") {
+                ForEach(pins) { pin in
                     overviewGameRow(.init(league: pin.league, game: pin.game))
                 }
             }
-            .refreshable { await scoresStore.refreshPinnedGames(force: true) }
         }
     }
 
@@ -224,18 +220,21 @@ struct ScoreboardView: View {
     @ViewBuilder
     private func dayContent(for dayOffset: Int, league: League) -> some View {
         let favorites = favoritesStore.favorites(for: league)
+        let pins = scoresStore.pinnedGames(for: .league(league), dayOffset: dayOffset)
+        let pinnedIDs = Set(pins.map(\.game.id))
         let games = scoresStore.displayedGames(for: favorites, dayOffset: dayOffset, league: league)
+            .filter { !pinnedIDs.contains($0.id) }
 
         let failure = scoresStore.fetchFailure(for: dayOffset, league: league)
-        if games.isEmpty, let failure {
+        if pins.isEmpty, games.isEmpty, let failure {
             unavailable(failure) {
                 await scoresStore.refresh(league: league, dayOffset: dayOffset, force: true)
             }
-        } else if games.isEmpty, !scoresStore.hasBoard(for: dayOffset, league: league),
+        } else if pins.isEmpty, games.isEmpty, !scoresStore.hasBoard(for: dayOffset, league: league),
                   dayOffset == selectedDayOffsets[league, default: 0] {
             ProgressView("Loading scores")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if games.isEmpty {
+        } else if pins.isEmpty && games.isEmpty {
             Text(scoresStore.emptyMessage(for: dayOffset))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -243,6 +242,7 @@ struct ScoreboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
+                pinnedSection(pins)
                 if failure == .noInternet {
                     Label("Offline · showing saved scores", systemImage: "wifi.slash")
                         .font(.caption2)
@@ -443,11 +443,6 @@ private struct ScoreboardMenuView: View {
 
                 menuRow(title: "Favorites", isSelected: selected == .favorites) {
                     open(.favorites)
-                    dismiss()
-                }
-
-                menuRow(title: "Pinned Games", isSelected: selected == .pins) {
-                    open(.pins)
                     dismiss()
                 }
 
