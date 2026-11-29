@@ -77,7 +77,6 @@ private struct TVScoreboard: View {
                 } label: {
                     Label("Game Wall · \(wall.count)", systemImage: "square.grid.2x2")
                 }
-                .disabled(wall.isEmpty)
                 Button {
                     Task { await reload() }
                 } label: {
@@ -364,7 +363,8 @@ private struct TVGameCard: View {
                 if game.status == .live {
                     Label(game.statusText, systemImage: "circle.fill")
                         .labelStyle(.titleAndIcon)
-                        .foregroundStyle(BrandPalette.live)
+                        .foregroundStyle(.primary)
+                        .accessibilityLabel("Live, \(game.statusText)")
                 } else {
                     Text(game.statusText)
                         .foregroundStyle(.secondary)
@@ -373,18 +373,10 @@ private struct TVGameCard: View {
             .lineLimit(1)
             team(game.awayTeam)
             team(game.homeTeam)
-            HStack {
-                if let network = game.details?.broadcast {
-                    Label(network, systemImage: "tv")
-                        .lineLimit(1)
-                }
-                Spacer()
+            Group {
+                GameCardNotes(game: game, league: entry.league)
                 if game.status == .live, let excitement = game.excitement, excitement.isFinite {
-                    let level = min(max(excitement / 5, 0), 1)
-                    Image(systemName: "cellularbars", variableValue: level)
-                        .foregroundStyle(level >= 0.6 ? BrandPalette.accent : Color.secondary)
-                        .accessibilityLabel("Excitement")
-                        .accessibilityValue("\(Int(level * 100)) percent")
+                    GameExcitementMeter(score: excitement)
                 }
             }
             .font(.footnote)
@@ -399,10 +391,10 @@ private struct TVGameCard: View {
     private func team(_ team: TeamScore) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(team.name)
+                Text(team.rank.map { "#\($0) \(team.name)" } ?? team.name)
                     .font(.title3.bold())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                 if let record = team.record {
                     Text(record)
                         .font(.footnote)
@@ -439,13 +431,36 @@ private struct TVGameDetails: View {
                     Text("Game Wall is full. Remove a game to make room.")
                         .foregroundStyle(.secondary)
                 }
+                if entry.league != .ufc, periodCount > 0 {
+                    Text("Box Score").font(.title2.bold())
+                    boxScore
+                }
                 if let details = entry.game.details {
                     field("Latest play", details.lastPlay)
-                    field("Situation", details.situation)
+                    field("Possession", details.possession)
+                    field("Down & distance", details.downAndDistance)
+                    field("Ball spot", details.ballSpot)
+                    if details.downAndDistance == nil, details.ballSpot == nil {
+                        field("Situation", details.situation)
+                    }
+                    field("Drive", details.drive)
+                    if details.redZone == true { field("Field position", "Red zone") }
                     field("Result", details.result)
                     field("Event", details.event)
-                    field("Venue", details.venue)
+                    field("Series", details.series)
+                    field("Venue", [details.venue, details.location].compactMap { $0 }.joined(separator: " · "))
+                    if details.neutralSite == true { field("Site", "Neutral venue") }
+                    if let rounds = details.scheduledRounds { field("Scheduled rounds", "\(rounds)") }
+                    if let stats = details.teamStats, !stats.isEmpty {
+                        Text("Team Stats").font(.title2.bold())
+                        ForEach(stats, id: \.label) { stat in
+                            let away = "\(entry.game.awayTeam.abbreviation) \(stat.away)"
+                            let home = "\(entry.game.homeTeam.abbreviation) \(stat.home)"
+                            field(stat.label, "\(away) · \(home)")
+                        }
+                    }
                     field("Broadcast", details.broadcast)
+                    field("Recap", details.headline)
                     if let leaders = details.leaders, !leaders.isEmpty {
                         Text("Leaders").font(.title2.bold())
                         ForEach(leaders, id: \.self) { leader in
@@ -458,6 +473,49 @@ private struct TVGameDetails: View {
             .padding(40)
         }
         .navigationTitle(entry.league.title)
+    }
+
+    private var periodCount: Int {
+        max(entry.game.awayTeam.linescores?.count ?? 0, entry.game.homeTeam.linescores?.count ?? 0)
+    }
+
+    private var boxScore: some View {
+        let game = entry.game
+        return ScrollView(.horizontal) {
+            Grid(horizontalSpacing: 20, verticalSpacing: 8) {
+                GridRow {
+                    Text("Team")
+                    ForEach(0 ..< periodCount, id: \.self) { Text(periodLabel($0)) }
+                    Text(entry.league == .mlb ? "R" : "T")
+                    if entry.league == .mlb {
+                        Text("H")
+                        Text("E")
+                    }
+                }
+                .foregroundStyle(.secondary)
+                ForEach([game.awayTeam, game.homeTeam]) { team in
+                    GridRow {
+                        Text(team.abbreviation).gridColumnAlignment(.leading)
+                        ForEach(0 ..< periodCount, id: \.self) { index in
+                            let scores = team.linescores ?? []
+                            Text(index < scores.count ? scores[index] : "–")
+                        }
+                        Text(team.score, format: .number).fontWeight(.bold)
+                        if entry.league == .mlb {
+                            Text(team.hits.map(String.init) ?? "–")
+                            Text(team.errors.map(String.init) ?? "–")
+                        }
+                    }
+                }
+            }
+            .font(.callout.monospacedDigit())
+        }
+    }
+
+    private func periodLabel(_ index: Int) -> String {
+        let regulation = entry.league == .cbb ? 2 : 4
+        guard entry.league != .mlb, index >= regulation else { return "\(index + 1)" }
+        return index == regulation ? "OT" : "\(index - regulation + 1)OT"
     }
 
     @ViewBuilder

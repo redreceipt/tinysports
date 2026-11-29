@@ -76,6 +76,12 @@ struct GameLeader: Codable, Hashable {
     let detail: String
 }
 
+struct GameTeamStat: Codable, Hashable {
+    let label: String
+    let away: String
+    let home: String
+}
+
 struct GameDetails: Codable, Hashable {
     var note: String?
     var event: String?
@@ -95,6 +101,12 @@ struct GameDetails: Codable, Hashable {
     var homeWinProbability: Double?
     var headline: String?
     var leaders: [GameLeader]?
+    var primaryBroadcast: String?
+    var downAndDistance: String?
+    var ballSpot: String?
+    var scheduledRounds: Int?
+    var neutralSite: Bool?
+    var teamStats: [GameTeamStat]?
 }
 
 struct GameSummary: Codable, Hashable, Identifiable {
@@ -111,6 +123,45 @@ struct GameSummary: Codable, Hashable, Identifiable {
     // Live games only; higher is more exciting. Older API responses omit it.
     var excitement: Double?
 
+    var broadcastOnCard: String? {
+        guard status != .final else { return nil }
+        return details?.primaryBroadcast ?? details?.broadcast?.components(separatedBy: ", ").first
+    }
+
+    /// One glanceable line. Long play-by-play, listings and stats stay in the detail view.
+    func cardContext(for league: League) -> String? {
+        guard let details else { return nil }
+        switch league {
+        case .nfl, .cfb:
+            guard status == .live else { return details.note ?? details.series }
+            if let spot = details.ballSpot {
+                return "\(details.downAndDistance ?? "Ball") at \(spot)"
+            }
+            return details.downAndDistance ?? details.situation
+        case .nba, .cbb:
+            if status == .live, let play = details.lastPlay { return play }
+            return details.note ?? details.series
+        case .mlb:
+            if status == .live { return details.situation }
+            if status == .final, let away = awayTeam.hits, let home = homeTeam.hits {
+                return "Hits: \(awayTeam.abbreviation) \(away) · \(homeTeam.abbreviation) \(home)"
+            }
+            if let series = details.series ?? details.note { return series }
+            if status == .scheduled, let starters = details.leaders, starters.count == 2,
+               starters.allSatisfy({ $0.label.hasSuffix(" SP") }) {
+                return "SP: \(starters[0].name) vs. \(starters[1].name)"
+            }
+            return nil
+        case .ufc:
+            if status == .final, let result = details.result {
+                return [result, details.note].compactMap { $0 }.joined(separator: " · ")
+            }
+            let rounds = details.scheduledRounds.map { "\($0) rounds" }
+            let info = [details.note, rounds].compactMap { $0 }.joined(separator: " · ")
+            return info.isEmpty ? nil : info
+        }
+    }
+
     var statusText: String {
         switch status {
         case .scheduled:
@@ -118,7 +169,7 @@ struct GameSummary: Codable, Hashable, Identifiable {
         case .live:
             return displayClock.isEmpty ? status.label : displayClock
         case .final:
-            return "Final"
+            return displayClock.isEmpty ? "Final" : displayClock
         }
     }
 

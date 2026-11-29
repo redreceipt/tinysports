@@ -158,7 +158,7 @@ struct ScoreboardView: View {
 
     private func gameDetail(_ game: GameSummary, league: League) -> some View {
         let pinned = scoresStore.isPinned(game, league: league)
-        return GameDetailView(game: game, league: league)
+        return CurrentGameDetail(scores: scoresStore, snapshot: game, league: league)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -290,6 +290,7 @@ struct ScoreboardView: View {
 }
 
 private struct GameRowView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let game: GameSummary
     let league: League
     @ObservedObject var favoritesStore: FavoritesStore
@@ -312,6 +313,7 @@ private struct GameRowView: View {
                     Image(systemName: "star.fill")
                         .font(.caption2)
                         .foregroundStyle(BrandPalette.accent)
+                        .accessibilityLabel("Favorite")
                 }
 
                 if pinned {
@@ -328,28 +330,21 @@ private struct GameRowView: View {
 
                 Spacer(minLength: 0)
 
-                if game.status == .scheduled,
-                   let network = game.details?.broadcast?.components(separatedBy: ", ").first {
-                    Text(network)
-                        .font(.footnote.width(.condensed))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                if game.status == .live, let excitement = game.excitement {
-                    // ~5 is a tight finish or late upset; blowouts score ~0 and show empty bars.
-                    Image(systemName: "cellularbars", variableValue: min(excitement / 5, 1))
+                if game.status == .live, let excitement = game.excitement, excitement.isFinite {
+                    GameExcitementMeter(score: excitement, compact: true)
                         .font(.caption2)
-                        .foregroundStyle(BrandPalette.live)
-                        .accessibilityLabel("Excitement \(Int(min(excitement / 5, 1) * 100)) percent")
                 }
 
                 Text(statusLabel)
                     .font(.footnote.weight(.semibold).width(.condensed).monospacedDigit())
-                    .foregroundStyle(game.status == .live ? BrandPalette.live : .secondary)
+                    .foregroundStyle(game.status == .live ? Color.primary : .secondary)
+                    .accessibilityLabel(game.status == .live ? "Live, \(statusLabel)" : statusLabel)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
+            GameCardNotes(game: game, league: league, compact: true)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
     }
@@ -357,7 +352,7 @@ private struct GameRowView: View {
     private var statusLabel: String {
         // Scheduled UFC bouts share the card start time, so show the bout instead of repeating it.
         guard league == .ufc, game.status == .scheduled else { return game.statusText }
-        return game.details?.note ?? GameStatus.scheduled.label
+        return GameStatus.scheduled.label
     }
 
     private func fighterLine(_ fighter: TeamScore) -> some View {
@@ -377,6 +372,7 @@ private struct GameRowView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2)
                     .foregroundStyle(BrandPalette.win)
+                    .accessibilityLabel("Winner")
             }
 
             Spacer()
@@ -387,6 +383,7 @@ private struct GameRowView: View {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.caption)
                     .foregroundStyle(isFavorite ? BrandPalette.accent : .secondary)
+                    .accessibilityLabel(isFavorite ? "Unfollow \(fighter.name)" : "Follow \(fighter.name)")
             }
             .buttonStyle(.plain)
         }
@@ -421,7 +418,7 @@ private struct GameRowView: View {
                 Text("\(team.score)")
                     .font(.scoreboard(.title2))
                     .contentTransition(.numericText(value: Double(team.score)))
-                    .animation(.snappy, value: team.score)
+                    .animation(reduceMotion ? nil : .snappy, value: team.score)
             }
         }
         .foregroundStyle(lost ? .secondary : .primary)

@@ -219,7 +219,7 @@ private struct PhoneScoreboard: View {
         let followed = favorites.favorites(for: league)
         let highlighted = followed.contains(game.awayTeam.id) || followed.contains(game.homeTeam.id)
         return NavigationLink {
-            GameDetailView(game: game, league: league)
+            CurrentGameDetail(scores: scores, snapshot: game, league: league)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
@@ -342,6 +342,7 @@ private struct PhoneScoreboard: View {
 }
 
 private struct PhoneGameRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let game: GameSummary
     let league: League
     let showsLeague: Bool
@@ -369,35 +370,25 @@ private struct PhoneGameRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
-                if game.status == .live, let excitement = game.excitement {
-                    let level = min(max(excitement / 5, 0), 1)
-                    Image(systemName: "cellularbars", variableValue: level)
-                        .foregroundStyle(BrandPalette.live)
-                        .accessibilityLabel("Excitement \(Int(level * 100)) percent")
+                if game.status == .live, let excitement = game.excitement, excitement.isFinite {
+                    GameExcitementMeter(score: excitement)
                 }
                 if game.status == .live {
                     Circle()
-                        .fill(BrandPalette.live)
+                        .fill(Color.primary)
                         .frame(width: 6, height: 6)
                         .accessibilityHidden(true)
                 }
-                if game.status == .scheduled,
-                   let network = game.details?.broadcast?.components(separatedBy: ", ").first {
-                    Text(network)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
                 Text(statusLabel)
                     .monospacedDigit()
-                    .foregroundStyle(game.status == .live ? BrandPalette.live : Color.secondary)
+                    .foregroundStyle(game.status == .live ? Color.primary : .secondary)
+                    .accessibilityLabel(game.status == .live ? "Live, \(statusLabel)" : statusLabel)
             }
             .font(.caption.weight(.semibold))
 
-            if league == .ufc, let result = game.details?.result {
-                Text(result)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            GameCardNotes(game: game, league: league)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
@@ -405,7 +396,7 @@ private struct PhoneGameRow: View {
 
     private var statusLabel: String {
         guard league == .ufc, game.status == .scheduled else { return game.statusText }
-        return game.details?.note ?? GameStatus.scheduled.label
+        return GameStatus.scheduled.label
     }
 
     private func teamLine(_ team: TeamScore, opponent: TeamScore) -> some View {
@@ -418,8 +409,15 @@ private struct PhoneGameRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text(team.name)
-                .font(.headline.width(.condensed))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(team.name)
+                    .font(.headline.width(.condensed))
+                if game.status == .scheduled, let record = team.record, !record.isEmpty {
+                    Text(record)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
             if game.status == .live, game.details?.possession == team.id {
                 Image(systemName: "football.fill")
                     .font(.caption)
@@ -436,7 +434,7 @@ private struct PhoneGameRow: View {
                 Text(team.score, format: .number)
                     .font(.title3.weight(.bold).monospacedDigit())
                     .contentTransition(.numericText(value: Double(team.score)))
-                    .animation(.snappy, value: team.score)
+                    .animation(reduceMotion ? nil : .snappy, value: team.score)
             }
         }
         .foregroundStyle(lost ? .secondary : .primary)
