@@ -25,7 +25,7 @@ def entitlements(content)
   return nil if content.to_s.empty?
   Tempfile.create(["profile", ".mobileprovision"]) do |file|
     file.binmode
-    file.write(Base64.strict_decode64(content))
+    file.write(Base64.decode64(content))
     file.flush
     plist, _, status = Open3.capture3("openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", file.path)
     return nil unless status.success?
@@ -62,7 +62,7 @@ begin
       next unless bid
       bid = bid.fetch("id")
       cap_status, caps = get("bundleIds/#{bid}/bundleIdCapabilities", token,
-                             "fields[bundleIdCapabilities]" => "capabilityType,settings", "limit" => 200)
+                             "limit" => 50)
       icloud = caps.find { |c| c.dig("attributes", "capabilityType") == "ICLOUD" }
       option_keys = (icloud&.dig("attributes", "settings") || []).flat_map do |setting|
         (setting["options"] || []).filter_map { |o| o["key"] }
@@ -72,8 +72,15 @@ begin
         "fields[profiles]" => "profileType,profileState,profileContent,expirationDate", "limit" => 200)
       store = profiles.filter { |p| p.dig("attributes", "profileType").to_s.end_with?("_APP_STORE") }
       active = store.filter { |p| p.dig("attributes", "profileState") == "ACTIVE" }
-      decoded = active.map { |p| entitlements(p.dig("attributes", "profileContent")) }
-      puts "::notice::#{label} App Store profiles=#{store.size}, active=#{active.size}, decodable=#{decoded.compact.size}, CloudKit=#{decoded.compact.count { |x| x['cloudKit'] }}, expected container=#{decoded.compact.count { |x| x['container'] }}, fully matching production=#{decoded.compact.count { |x| x.values.all? }}, lookup=#{profile_status}"
+      decoded = active.sort_by { |p| p.dig("attributes", "expirationDate").to_s }.reverse.first(8).map do |p|
+        content = p.dig("attributes", "profileContent")
+        if content.to_s.empty?
+          _, detail = get("profiles/#{p.fetch("id")}", token, "fields[profiles]" => "profileContent")
+          content = detail.dig("attributes", "profileContent") if detail.is_a?(Hash)
+        end
+        entitlements(content)
+      end
+      puts "::notice::#{label} App Store profiles=#{store.size}, active=#{active.size}, sampled=#{decoded.size}, decodable=#{decoded.compact.size}, CloudKit=#{decoded.compact.count { |x| x['cloudKit'] }}, expected container=#{decoded.compact.count { |x| x['container'] }}, fully matching production=#{decoded.compact.count { |x| x.values.all? }}, lookup=#{profile_status}"
     end
   end
 rescue StandardError
