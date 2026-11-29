@@ -27,7 +27,7 @@ def entitlements(content)
     file.binmode
     file.write(Base64.strict_decode64(content))
     file.flush
-    plist, _, status = Open3.capture3("/usr/bin/security", "cms", "-D", "-i", file.path)
+    plist, _, status = Open3.capture3("openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", file.path)
     return nil unless status.success?
     extract = <<~'PY'
       import plistlib, json, sys
