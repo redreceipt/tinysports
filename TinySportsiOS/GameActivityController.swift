@@ -27,6 +27,13 @@ final class GameActivityController: ObservableObject {
         favorites: [League: Set<String>]
     ) async {
         let latest = boards.sorted { $0.updatedAt > $1.updatedAt }
+        await updateTracked(from: latest, pinnedIDs: pinnedIDs, favorites: favorites)
+        await startEligible(candidates, boards: latest, pinnedIDs: pinnedIDs)
+    }
+
+    private func updateTracked(
+        from latest: [ScoreboardResponse], pinnedIDs: Set<String>, favorites: [League: Set<String>]
+    ) async {
         for (id, activity) in tracked {
             guard !Task.isCancelled else { return }
             guard activity.activityState == .active || activity.activityState == .stale else {
@@ -68,7 +75,11 @@ final class GameActivityController: ObservableObject {
                 }
             }
         }
+    }
 
+    private func startEligible(
+        _ candidates: [ScoresStore.LiveGame], boards latest: [ScoreboardResponse], pinnedIDs: Set<String>
+    ) async {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         for entry in candidates where tracked[entry.id] == nil && !suppressedGames.contains(entry.id) {
             guard !Task.isCancelled else { return }
