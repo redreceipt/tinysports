@@ -85,15 +85,12 @@ private struct PhoneScoreboard: View {
             liveBoard
         case .favorites:
             scheduleBoard(leagues: favoriteLeagues, onlyFavorites: true)
-        case .pins:
-            pinnedBoard
         case .league(let league):
             scheduleBoard(leagues: [league], onlyFavorites: false)
         }
     }
 
     private var boardTitle: String {
-        if scores.currentFilter == .pins { return "Pinned Games" }
         if scores.showsLive { return "Live" }
         if scores.favoriteScheduleLeagues != nil { return "Favorites" }
         return scores.selectedLeague.title
@@ -107,7 +104,6 @@ private struct PhoneScoreboard: View {
         Menu {
             menuItem("Live", selected: pagePosition == .live) { openPage(.live) }
             menuItem("Favorites", selected: pagePosition == .favorites) { openPage(.favorites) }
-            menuItem("Pinned Games", selected: pagePosition == .pins) { openPage(.pins) }
             Section("Leagues") {
                 ForEach(League.allCases) { league in
                     let selected = pagePosition == .league(league)
@@ -134,11 +130,14 @@ private struct PhoneScoreboard: View {
 
     @ViewBuilder
     private var liveBoard: some View {
-        let games = scores.liveGames(for: favorites.selections)
+        let pins = scores.pinnedGames(for: .live)
+        let pinnedIDs = Set(pins.map(\.id))
+        let games = scores.liveGames(for: favorites.selections).filter { !pinnedIDs.contains($0.id) }
         let failure = scores.liveFetchFailure
 
-        if !games.isEmpty {
+        if !pins.isEmpty || !games.isEmpty {
             List {
+                pinnedSection(pins, showsLeague: true)
                 if let failure {
                     statusNotice(failure, isLive: true)
                 }
@@ -159,30 +158,50 @@ private struct PhoneScoreboard: View {
 
     @ViewBuilder
     private func scheduleBoard(leagues: Set<League>, onlyFavorites: Bool) -> some View {
+        let pins = scores.pinnedGames.filter { onlyFavorites || leagues.contains($0.league) }
+        let pinnedIDs = Set(pins.map(\.id))
         let sections = scores.scheduleSections(leagues: leagues, favorites: onlyFavorites ? favorites.selections : nil)
         let failure = scores.scheduleFetchFailure(leagues: leagues)
+            ?? (onlyFavorites ? scores.pinnedFetchFailure : nil)
 
-        if leagues.isEmpty {
-            emptyBoard(
-                "No favorites yet",
-                description: "Tap the star to follow teams, or follow a team from a game.",
-                showsLiveShortcut: true
-            )
-        } else if !sections.isEmpty {
+        if leagues.isEmpty && pins.isEmpty {
+            ContentUnavailableView {
+                Label("No favorites yet", systemImage: "star")
+            } description: {
+                Text("Follow teams to see their games here.")
+            } actions: {
+                NavigationLink("Manage Favorites") {
+                    FavoritesView(
+                        favoritesStore: favorites, gameNotifications: gameNotifications,
+                        teamsService: teamsService, remoteTeams: $remoteTeams
+                    )
+                }
+            }
+        } else if !pins.isEmpty || !sections.isEmpty {
             List {
+                pinnedSection(pins, showsLeague: onlyFavorites)
                 if let failure {
                     statusNotice(failure, isLive: false)
                 }
                 ForEach(sections) { section in
-                    Section(scores.title(for: section.offset)) {
-                        ForEach(section.games) { entry in
-                            gameLink(entry.game, league: entry.league, showsLeague: onlyFavorites)
+                    let games = section.games.filter { !pinnedIDs.contains($0.id) }
+                    if !games.isEmpty {
+                        Section(scores.title(for: section.offset)) {
+                            ForEach(games) { entry in
+                                gameLink(entry.game, league: entry.league, showsLeague: onlyFavorites)
+                            }
                         }
                     }
                 }
             }
             .listStyle(.plain)
-            .refreshable { await scores.refreshSchedule(leagues: leagues, force: true) }
+            .refreshable {
+                if onlyFavorites {
+                    await scores.refreshFavorites(leagues: leagues, force: true)
+                } else {
+                    await scores.refreshSchedule(leagues: leagues, force: true)
+                }
+            }
         } else if let failure {
             unavailable(failure) { await scores.refreshSchedule(leagues: leagues, force: true) }
         } else if !scores.hasLoadedSchedule(leagues: leagues) {
@@ -197,21 +216,13 @@ private struct PhoneScoreboard: View {
     }
 
     @ViewBuilder
-    private var pinnedBoard: some View {
-        if scores.pinnedGames.isEmpty {
-            emptyBoard("No pinned games", description: "Open a game or press and hold a score to pin it.",
-                       showsLiveShortcut: true)
-        } else {
-            List {
-                if let failure = scores.pinnedFetchFailure {
-                    statusNotice(failure, isLive: true)
-                }
-                ForEach(scores.pinnedGames) { pin in
-                    gameLink(pin.game, league: pin.league, showsLeague: true)
+    private func pinnedSection(_ pins: [ScoresStore.PinnedGame], showsLeague: Bool) -> some View {
+        if !pins.isEmpty {
+            Section("Pinned Games") {
+                ForEach(pins) { pin in
+                    gameLink(pin.game, league: pin.league, showsLeague: showsLeague)
                 }
             }
-            .listStyle(.plain)
-            .refreshable { await scores.refreshPinnedGames(force: true) }
         }
     }
 
