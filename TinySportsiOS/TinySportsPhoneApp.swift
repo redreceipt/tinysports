@@ -18,7 +18,6 @@ private struct PhoneScoreboard: View {
     @StateObject private var favorites: FavoritesStore
     @StateObject private var gameNotifications: GameNotificationStore
     @StateObject private var liveActivity = GameActivityController()
-    @AppStorage("scores.autoTrackLiveActivity") private var autoTrackLive = false
     @State private var remoteTeams: [League: [TeamOption]] = [:]
     private let teamsService: any TeamsFetching
 
@@ -59,11 +58,6 @@ private struct PhoneScoreboard: View {
         .task(id: activityRefreshKey) {
             guard scenePhase == .active else { return }
             await refreshTrackedScores()
-        }
-        .alert("TinySports Live Activity", isPresented: activityNotice) {
-            Button("OK") { liveActivity.clearNotice() }
-        } message: {
-            Text(liveActivity.notice ?? "")
         }
         .task(id: GameNotificationStore.RefreshKey(
             active: scenePhase == .active, enabled: gameNotifications.isEnabled, favorites: favorites.selections
@@ -114,12 +108,6 @@ private struct PhoneScoreboard: View {
             menuItem("Live", selected: pagePosition == .live) { openPage(.live) }
             menuItem("Favorites", selected: pagePosition == .favorites) { openPage(.favorites) }
             menuItem("Pinned Games", selected: pagePosition == .pins) { openPage(.pins) }
-            Section("Live Activities") {
-                Toggle("Auto-track favorites and pins", isOn: $autoTrackLive)
-                if liveActivity.trackedKey != nil {
-                    Button("End Live Activity") { Task { await liveActivity.stop() } }
-                }
-            }
             Section("Leagues") {
                 ForEach(League.allCases) { league in
                     let selected = pagePosition == .league(league)
@@ -236,7 +224,6 @@ private struct PhoneScoreboard: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             pinAction(game, league: league)
-                            liveActivityAction(game, league: league)
                             followingAction(game.awayTeam, league: league)
                             followingAction(game.homeTeam, league: league)
                         } label: {
@@ -252,7 +239,6 @@ private struct PhoneScoreboard: View {
         }
         .contextMenu {
             pinAction(game, league: league)
-            liveActivityAction(game, league: league)
             followingAction(game.awayTeam, league: league)
             followingAction(game.homeTeam, league: league)
         }
@@ -260,62 +246,31 @@ private struct PhoneScoreboard: View {
 
     private struct ActivityRefreshKey: Equatable {
         let active: Bool
-        let automatic: Bool
-        let tracked: String?
-        let leagues: Set<League>
+        let favorites: [League: Set<String>]
+        let pins: Set<String>
     }
 
     private var activityRefreshKey: ActivityRefreshKey {
-        ActivityRefreshKey(active: scenePhase == .active, automatic: autoTrackLive, tracked: liveActivity.trackedKey,
-                           leagues: favoriteLeagues.union(scores.pinnedGames.map(\.league)))
-    }
-
-    private var activityNotice: Binding<Bool> {
-        Binding(get: { liveActivity.notice != nil }, set: { if !$0 { liveActivity.clearNotice() } })
-    }
-
-    @ViewBuilder
-    private func liveActivityAction(_ game: GameSummary, league: League) -> some View {
-        let entry = ScoresStore.LiveGame(league: league, game: game)
-        let isTracked = liveActivity.trackedKey == entry.id
-        if game.status == .live || isTracked {
-            Button {
-                Task { await liveActivity.toggle(entry) }
-            } label: {
-                Label(isTracked ? "End Live Activity" : "Track Live Activity",
-                      systemImage: isTracked ? "stop.circle" : "waveform.path")
-            }
-        }
+        ActivityRefreshKey(active: scenePhase == .active, favorites: favorites.selections,
+                           pins: Set(scores.pinnedGames.map(\.id)))
     }
 
     private func refreshTrackedScores() async {
         while !Task.isCancelled {
-            var leagues: Set<League> = []
-            if autoTrackLive {
-                leagues = favoriteLeagues.union(scores.pinnedGames.map(\.league))
-            }
-            if let activeLeague = liveActivity.trackedLeague {
-                leagues.insert(activeLeague)
-            }
-            guard !leagues.isEmpty else { return }
-
-            if !scores.showsLive {
+            let leagues = favoriteLeagues.union(scores.pinnedGames.map(\.league)).union(liveActivity.trackedLeagues)
+            if !scores.showsLive, !leagues.isEmpty {
                 await scores.refreshSchedule(leagues: leagues, offsets: [0, -1])
             }
             guard !Task.isCancelled else { return }
 
             let pinnedIDs = Set(scores.pinnedGames.map(\.id))
-            let candidates = scores.liveGames(for: favorites.selections).filter { entry in
-                let followed = favorites.favorites(for: entry.league)
-                return pinnedIDs.contains(entry.id) || followed.contains(entry.game.awayTeam.id)
-                    || followed.contains(entry.game.homeTeam.id)
-            }
-            let preferred = candidates.filter { pinnedIDs.contains($0.id) }
-                + candidates.filter { !pinnedIDs.contains($0.id) }
-            await liveActivity.reconcile(boards: Array(scores.boards.values), candidates: preferred,
-                                         automatic: autoTrackLive)
+            let selections = favorites.selections
+            let candidates = scores.activityCandidates(favorites: selections, pinnedIDs: pinnedIDs)
+            await liveActivity.reconcile(boards: Array(scores.boards.values), candidates: candidates,
+                                         pinnedIDs: pinnedIDs, favorites: selections)
+            if leagues.isEmpty { return }
             do {
-                try await Task.sleep(for: .seconds(25))
+                try await Task.sleep(for: .seconds(20))
             } catch {
                 return
             }

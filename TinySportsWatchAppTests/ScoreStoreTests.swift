@@ -677,6 +677,27 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(nflCount, 0)
     }
 
+    func testLiveActivitiesOnlyIncludePinsAndFavoritesWithPinsFirst() async {
+        let favorite = GameSummary(
+            id: "followed", status: .live, startTime: Date(timeIntervalSince1970: 2), displayClock: "Q4",
+            homeTeam: TeamScore(id: "BUF", name: "Buffalo Bills", abbreviation: "BUF", score: 0),
+            awayTeam: TeamScore(id: "NE", name: "New England Patriots", abbreviation: "NE", score: 0)
+        )
+        let service = StubScoresService(responses: [
+            .nfl: [0: ScoreboardResponse(league: .nfl, updatedAt: Date(), games: [
+                favorite, makeGame(id: "picked", status: .live, dayOffset: 0),
+                makeGame(id: "unrelated", status: .live, dayOffset: 0),
+                makeGame(id: "final", status: .final, dayOffset: 0)
+            ])]
+        ])
+        let scores = ScoresStore(service: service, userDefaults: makeIsolatedDefaults(), showsLive: true)
+        await scores.refreshVisibleRange()
+
+        let results = scores.activityCandidates(favorites: [.nfl: ["BUF"]], pinnedIDs: ["nfl:picked", "nfl:final"])
+        XCTAssertEqual(results.map(\.id), ["nfl:picked", "nfl:followed"])
+        XCTAssertTrue(scores.activityCandidates(favorites: [:], pinnedIDs: []).isEmpty)
+    }
+
     func testLiveGamesSortByExcitementAfterFavorites() async {
         var dull = makeGame(id: "dull", status: .live, startTime: Date(timeIntervalSince1970: 1))
         dull.excitement = 0.2

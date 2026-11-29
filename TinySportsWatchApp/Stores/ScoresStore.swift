@@ -730,6 +730,15 @@ final class ScoresStore: ObservableObject {
         }
     }
 
+    func activityCandidates(favorites: [League: Set<String>], pinnedIDs: Set<String>) -> [LiveGame] {
+        let matching = liveGames(for: favorites).filter { entry in
+            let followed = favorites[entry.league, default: []]
+            return pinnedIDs.contains(entry.id) || followed.contains(entry.game.awayTeam.id)
+                || followed.contains(entry.game.homeTeam.id)
+        }
+        return matching.filter { pinnedIDs.contains($0.id) } + matching.filter { !pinnedIDs.contains($0.id) }
+    }
+
     func liveGames(for favorites: [League: Set<String>]) -> [LiveGame] {
         var seenIDs: Set<String> = []
         var liveGames: [LiveGame] = []
