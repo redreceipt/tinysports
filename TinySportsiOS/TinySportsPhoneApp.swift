@@ -232,6 +232,7 @@ private struct PhoneScoreboard: View {
                 pinned: scores.isPinned(game, league: league)
             )
         }
+        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
         .contextMenu {
             pinAction(game, league: league)
             followingAction(game.awayTeam, league: league)
@@ -385,6 +386,7 @@ private struct PhoneScoreboardSelector: View {
 
 private struct PhoneGameRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let game: GameSummary
     let league: League
     let showsLeague: Bool
@@ -395,39 +397,96 @@ private struct PhoneGameRow: View {
         VStack(alignment: .leading, spacing: 4) {
             teamLine(game.awayTeam, opponent: game.homeTeam)
             teamLine(game.homeTeam, opponent: game.awayTeam)
-
-            HStack(spacing: 6) {
-                if highlighted {
-                    Image(systemName: "star.fill")
-                        .foregroundStyle(BrandPalette.accent)
-                        .accessibilityLabel("Favorite")
-                }
-                if pinned {
-                    Image(systemName: "pin.fill")
-                        .foregroundStyle(BrandPalette.accent)
-                        .accessibilityLabel("Pinned")
-                }
-                if showsLeague {
-                    Text(league.title)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 4)
-                if game.status == .live, let excitement = game.excitement, excitement.isFinite {
-                    GameExcitementMeter(score: excitement)
-                }
-                Text(statusLabel)
-                    .monospacedDigit()
-                    .foregroundStyle(game.status == .live ? Color.primary : .secondary)
-                    .accessibilityLabel(game.status == .live ? "Live, \(statusLabel)" : statusLabel)
-            }
-            .font(.caption.weight(.semibold))
-
-            GameCardNotes(game: game, league: league)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            footer
         }
-        .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
+    }
+
+    private var footer: some View {
+        let usesStackedFooter = dynamicTypeSize.isAccessibilitySize
+        let layout = usesStackedFooter
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        let broadcast = game.broadcastOnCard ?? ""
+        let context = game.cardContext(for: league) ?? ""
+
+        let metadataLayout = usesStackedFooter
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+
+        return layout {
+            if highlighted || pinned || showsLeague || !broadcast.isEmpty || !context.isEmpty {
+                metadataLayout {
+                    if highlighted || pinned || showsLeague {
+                        footerBadges
+                    }
+                    if !broadcast.isEmpty {
+                        Text(broadcast)
+                            .fontWeight(.semibold)
+                            .lineLimit(usesStackedFooter ? nil : 1)
+                            .layoutPriority(1)
+                            .accessibilityLabel("Broadcast: \(broadcast)")
+                    }
+                    if !context.isEmpty {
+                        if usesStackedFooter {
+                            Text(context).lineLimit(2)
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                Text(context).fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(context)
+                        }
+                    }
+                    if !usesStackedFooter {
+                        Spacer(minLength: 0)
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+            status
+                .frame(maxWidth: usesStackedFooter ? .infinity : nil, alignment: .trailing)
+                .layoutPriority(1)
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var footerBadges: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if highlighted {
+                Image(systemName: "star.fill")
+                    .foregroundStyle(BrandPalette.accent)
+                    .accessibilityLabel("Favorite")
+            }
+            if pinned {
+                Image(systemName: "pin.fill")
+                    .foregroundStyle(BrandPalette.accent)
+                    .accessibilityLabel("Pinned")
+            }
+            if showsLeague {
+                Text(league.title)
+                    .fontWeight(.semibold)
+            }
+        }
+        .fixedSize()
+    }
+
+    private var status: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if game.status == .live, let excitement = game.excitement, excitement.isFinite {
+                GameExcitementMeter(score: excitement)
+            }
+            Text(statusLabel)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(game.status == .live ? Color.primary : .secondary)
+                .accessibilityLabel(game.status == .live && statusLabel != GameStatus.live.label
+                                    ? "Live, \(statusLabel)" : statusLabel)
+        }
+        .fontWeight(.semibold)
     }
 
     private var statusLabel: String {
@@ -439,19 +498,23 @@ private struct PhoneGameRow: View {
         let isFight = league == .ufc
         let lost = game.status == .final && (isFight ? team.winner == false : team.score < opponent.score)
 
-        return HStack(spacing: 6) {
-            if let rank = team.rank {
-                Text("\(rank)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(team.name)
-                .font(.headline.width(.condensed))
-            if game.status == .live, game.details?.possession == team.id {
-                Image(systemName: "football.fill")
-                    .font(.caption)
-                    .foregroundStyle(game.details?.redZone == true ? BrandPalette.live : Color.secondary)
-                    .accessibilityLabel("Has possession")
+        let hasPossession = game.status == .live && game.details?.possession == team.id
+
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    teamName(team)
+                    if team.rank != nil || hasPossession {
+                        HStack(spacing: 6) {
+                            rank(team)
+                            if hasPossession { possession }
+                        }
+                    }
+                }
+            } else {
+                rank(team)
+                teamName(team)
+                if hasPossession { possession }
             }
             Spacer(minLength: 4)
             if isFight, game.status == .final, team.winner == true {
@@ -462,10 +525,35 @@ private struct PhoneGameRow: View {
             if !isFight, game.status != .scheduled {
                 Text(team.score, format: .number)
                     .font(.title3.weight(.bold).monospacedDigit())
+                    .fixedSize()
                     .contentTransition(.numericText(value: Double(team.score)))
                     .animation(reduceMotion ? nil : .snappy, value: team.score)
             }
         }
         .foregroundStyle(lost ? .secondary : .primary)
+    }
+    private func teamName(_ team: TeamScore) -> some View {
+        Text(team.name)
+            .font(.headline.width(.condensed))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func rank(_ team: TeamScore) -> some View {
+        if let rank = team.rank {
+            Text("\(rank)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityLabel("Rank \(rank)")
+        }
+    }
+
+    private var possession: some View {
+        Image(systemName: "football.fill")
+            .font(.caption)
+            .fixedSize()
+            .foregroundStyle(game.details?.redZone == true ? BrandPalette.live : Color.secondary)
+            .accessibilityLabel("Has possession")
     }
 }
