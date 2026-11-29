@@ -361,8 +361,11 @@ private struct TVGameCard: View {
                     Image(systemName: "pin.fill").accessibilityLabel("On Game Wall")
                 }
                 if game.status == .live {
-                    Label(game.statusText, systemImage: "circle.fill")
-                        .labelStyle(.titleAndIcon)
+                    if let excitement = game.excitement, excitement.isFinite {
+                        GameExcitementMeter(score: excitement)
+                            .font(.footnote)
+                    }
+                    Text(game.statusText)
                         .foregroundStyle(.primary)
                         .accessibilityLabel("Live, \(game.statusText)")
                 } else {
@@ -373,14 +376,9 @@ private struct TVGameCard: View {
             .lineLimit(1)
             team(game.awayTeam)
             team(game.homeTeam)
-            Group {
-                GameCardNotes(game: game, league: entry.league)
-                if game.status == .live, let excitement = game.excitement, excitement.isFinite {
-                    GameExcitementMeter(score: excitement)
-                }
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            GameCardNotes(game: game, league: entry.league)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -390,17 +388,10 @@ private struct TVGameCard: View {
 
     private func team(_ team: TeamScore) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(team.rank.map { "#\($0) \(team.name)" } ?? team.name)
-                    .font(.title3.bold())
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                if let record = team.record {
-                    Text(record)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Text(team.rank.map { "#\($0) \(team.name)" } ?? team.name)
+                .font(.title3.bold())
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
             Spacer()
             if game.status != .scheduled, entry.league != .ufc {
                 Text("\(team.score)")
@@ -430,6 +421,11 @@ private struct TVGameDetails: View {
                 if wallIsFull && !onWall {
                     Text("Game Wall is full. Remove a game to make room.")
                         .foregroundStyle(.secondary)
+                }
+                if let away = entry.game.awayTeam.record, let home = entry.game.homeTeam.record {
+                    let awayLabel = "\(entry.game.awayTeam.abbreviation) \(away)"
+                    let homeLabel = "\(entry.game.homeTeam.abbreviation) \(home)"
+                    field("Records", "\(awayLabel) · \(homeLabel)")
                 }
                 if entry.league != .ufc, periodCount > 0 {
                     Text("Box Score").font(.title2.bold())

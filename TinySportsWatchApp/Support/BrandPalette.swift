@@ -19,18 +19,11 @@ extension Font {
     }
 }
 
-/// Color is supplemental: the filled bars and label differentiate levels without it.
+/// The filled bars carry the same information without relying on color.
 struct GameExcitementMeter: View {
     let score: Double
-    var compact = false
 
     private var level: Double { min(max(score / 5, 0), 1) }
-
-    private var tier: String {
-        if level >= 0.8 { return "Thriller" }
-        if level >= 0.5 { return "Heating up" }
-        return "Low"
-    }
 
     private var tint: Color {
         if level >= 0.8 { return BrandPalette.live }
@@ -39,35 +32,35 @@ struct GameExcitementMeter: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "cellularbars", variableValue: level)
-            if !compact || level >= 0.8 {
-                Text(tier)
-                    .lineLimit(1)
-            }
-        }
-        .foregroundStyle(tint)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Excitement")
-        .accessibilityValue("\(tier), \(Int((level * 100).rounded())) percent")
+        Image(systemName: "cellularbars", variableValue: level)
+            .foregroundStyle(tint)
+            .accessibilityLabel("Excitement")
+            .accessibilityValue("\(Int((level * 100).rounded())) percent")
     }
 }
 
 struct GameCardNotes: View {
     let game: GameSummary
     let league: League
-    var compact = false
 
     var body: some View {
-        if let context = game.cardContext(for: league) {
-            Text(context)
-                .lineLimit(compact ? 1 : 2)
-                .fontWeight(game.details?.redZone == true ? .semibold : .regular)
-        }
-        if let network = game.broadcastOnCard {
-            Label(network, systemImage: "tv")
-                .lineLimit(compact ? 1 : 2)
-                .accessibilityLabel("Broadcast: \(network)")
+        let context = game.cardContext(for: league)
+        let broadcast = game.broadcastOnCard
+        if context != nil || broadcast != nil {
+            HStack(spacing: 6) {
+                if let context {
+                    Text(context)
+                }
+                if context != nil, broadcast != nil {
+                    Spacer(minLength: 0)
+                }
+                if let broadcast {
+                    Text(broadcast)
+                        .layoutPriority(1)
+                        .accessibilityLabel("Broadcast: \(broadcast)")
+                }
+            }
+            .lineLimit(1)
         }
     }
 }

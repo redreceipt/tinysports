@@ -339,7 +339,7 @@ private struct GameRowView: View {
                 Spacer(minLength: 0)
 
                 if game.status == .live, let excitement = game.excitement, excitement.isFinite {
-                    GameExcitementMeter(score: excitement, compact: true)
+                    GameExcitementMeter(score: excitement)
                         .font(.caption2)
                 }
 
@@ -350,7 +350,7 @@ private struct GameRowView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
-            GameCardNotes(game: game, league: league, compact: true)
+            GameCardNotes(game: game, league: league)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
