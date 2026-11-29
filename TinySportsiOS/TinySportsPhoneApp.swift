@@ -392,7 +392,7 @@ private struct PhoneGameRow: View {
     let pinned: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 4) {
             teamLine(game.awayTeam, opponent: game.homeTeam)
             teamLine(game.homeTeam, opponent: game.awayTeam)
 
@@ -415,12 +415,6 @@ private struct PhoneGameRow: View {
                 if game.status == .live, let excitement = game.excitement, excitement.isFinite {
                     GameExcitementMeter(score: excitement)
                 }
-                if game.status == .live {
-                    Circle()
-                        .fill(Color.primary)
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                }
                 Text(statusLabel)
                     .monospacedDigit()
                     .foregroundStyle(game.status == .live ? Color.primary : .secondary)
@@ -432,7 +426,7 @@ private struct PhoneGameRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
     }
 
@@ -451,15 +445,8 @@ private struct PhoneGameRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(team.name)
-                    .font(.headline.width(.condensed))
-                if game.status == .scheduled, let record = team.record, !record.isEmpty {
-                    Text(record)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Text(team.name)
+                .font(.headline.width(.condensed))
             if game.status == .live, game.details?.possession == team.id {
                 Image(systemName: "football.fill")
                     .font(.caption)
