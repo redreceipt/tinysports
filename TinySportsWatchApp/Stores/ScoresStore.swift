@@ -31,9 +31,10 @@ final class ScoresStore: ObservableObject {
 
     @Published var selectedLeague: League {
         didSet {
-            guard oldValue != selectedLeague else { return }
+            guard oldValue != selectedLeague, !applyingCloudLeague else { return }
 
             userDefaults.set(selectedLeague.rawValue, forKey: Self.selectedLeagueKey)
+            onCloudLeagueChange?(selectedLeague)
             resetDiscoveredDayOffsets()
             restoreDiscoveredOffsets(for: selectedLeague)
             suppressSelectedDayRefresh = true
@@ -72,6 +73,9 @@ final class ScoresStore: ObservableObject {
 
     private let service: ScoresFetching
     private let userDefaults: UserDefaults
+    var onCloudPinChange: ((GameSummary, League, Bool) -> Void)?
+    var onCloudLeagueChange: ((League) -> Void)?
+    private var applyingCloudLeague = false
     private let logger = Logger(subsystem: "com.redreceipt.tinysports", category: "scores")
     private var refreshTask: Task<Void, Never>?
     @Published private var inFlightRefreshes: [ScoreboardKey: Date] = [:]
@@ -325,12 +329,38 @@ final class ScoresStore: ObservableObject {
     func togglePin(_ game: GameSummary, league: League) {
         if let index = pinnedGames.firstIndex(where: { $0.league == league && $0.game.id == game.id }) {
             pinnedGames.remove(at: index)
+            onCloudPinChange?(game, league, false)
         } else {
             let key = ScoreboardKey(league: league, dayOffset: dayOffset(for: game.startTime))
             let latest = boards[key]?.games.first { $0.id == game.id } ?? game
             pinnedGames.insert(PinnedGame(league: league, game: latest), at: 0)
+            onCloudPinChange?(latest, league, true)
         }
         persistPins()
+    }
+
+    func applyCloudPins(_ incoming: [PinnedGame]) {
+        // Do not replace a device's home-screen snapshot with older cloud scores.
+        let local = Dictionary(pinnedGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let pins = incoming.map { local[$0.id] ?? $0 }
+        if pins.map(\.id) != pinnedGames.map(\.id) {
+            pinnedGames = pins
+            persistPins()
+        }
+    }
+
+    func applyCloudLeague(_ league: League?) {
+        if let league {
+            userDefaults.set(league.rawValue, forKey: Self.selectedLeagueKey)
+        } else {
+            userDefaults.removeObject(forKey: Self.selectedLeagueKey)
+        }
+
+        // Don't pull a user away from the scoreboard they're already browsing.
+        if case .league = currentFilter { return }
+        applyingCloudLeague = true
+        selectedLeague = league ?? .nfl
+        applyingCloudLeague = false
     }
 
     private func persistPins() {

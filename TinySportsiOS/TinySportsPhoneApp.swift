@@ -61,6 +61,7 @@ private struct PhoneScoreboard: View {
                 openPage(filter)
             }
         }
+        .modifier(CloudSettingsSyncModifier(favorites: favorites, scores: scores))
         .onChange(of: scenePhase, initial: true) { _, phase in
             scores.setActive(phase == .active)
         }
