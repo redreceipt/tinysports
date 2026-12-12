@@ -435,6 +435,31 @@ final class ScoreStoreTests: XCTestCase {
         XCTAssertEqual(decoded.games.first?.awayTeam.id, "SEA")
     }
 
+    func testWatchLinksPutLiveTVServiceFirstOnlyForNationalTVGames() throws {
+        let json = """
+        {
+          "id": "401", "status": "live", "startTime": "2026-12-12T17:00:00Z", "displayClock": "Q1",
+          "homeTeam": { "id": "UGA", "name": "Georgia", "abbreviation": "UGA", "score": 7 },
+          "awayTeam": { "id": "BAMA", "name": "Alabama", "abbreviation": "BAMA", "score": 3 },
+          "details": {
+            "nationalTV": true,
+            "watchLinks": [{ "name": "ESPN", "url": "https://www.espn.com/college-football/game/_/gameId/401" }]
+          }
+        }
+        """
+        var game = try JSONDecoder.scoresAPI.decode(GameSummary.self, from: Data(json.utf8))
+
+        XCTAssertEqual(game.watchLinks(liveTV: .youTubeTV).map(\.name), ["YouTube TV", "ESPN"])
+        XCTAssertEqual(game.watchLinks(liveTV: nil).map(\.name), ["ESPN"])
+
+        game.details?.nationalTV = nil
+        XCTAssertEqual(game.watchLinks(liveTV: .youTubeTV).map(\.name), ["ESPN"])
+
+        let final = GameSummary(id: game.id, status: .final, startTime: game.startTime, displayClock: "Final",
+                                homeTeam: game.homeTeam, awayTeam: game.awayTeam, details: game.details)
+        XCTAssertTrue(final.watchLinks(liveTV: .youTubeTV).isEmpty)
+    }
+
     func testScheduledGameStatusTextShowsOnlyTime() {
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = TimeZone(secondsFromGMT: 0)

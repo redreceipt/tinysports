@@ -21,8 +21,29 @@ struct CurrentGameDetail: View {
     }
 }
 
+#if os(iOS)
+/// "Watch on …" links for the detail screen and the scoreboard's context menu.
+struct WatchLinks: View {
+    @AppStorage(LiveTVService.storageKey) private var liveTV: LiveTVService?
+    let game: GameSummary
+
+    var body: some View {
+        ForEach(game.watchLinks(liveTV: liveTV), id: \.name) { link in
+            if let url = URL(string: link.url) {
+                Link(destination: url) {
+                    Label("Watch on \(link.name)", systemImage: "play.tv")
+                }
+            }
+        }
+    }
+}
+#endif
+
 struct GameDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @AppStorage(LiveTVService.storageKey) private var liveTV: LiveTVService?
+    #endif
     let game: GameSummary
     let league: League
 
@@ -55,6 +76,17 @@ struct GameDetailView: View {
                 Section("Broadcast") {
                     Label(broadcast, systemImage: "tv")
                         .font(.footnote)
+                    #if os(iOS)
+                    WatchLinks(game: game)
+                    if details.nationalTV == true {
+                        Picker("Live TV service", selection: $liveTV) {
+                            Text("None").tag(LiveTVService?.none)
+                            ForEach(LiveTVService.allCases) { service in
+                                Text(service.link.name).tag(Optional(service))
+                            }
+                        }
+                    }
+                    #endif
                 }
             }
 

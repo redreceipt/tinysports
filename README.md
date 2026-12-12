@@ -144,6 +144,16 @@ render scores but do not schedule alerts; deploy the updated API through the
 normal release process before expecting alerts in the released watch app.
 Unknown/TBD, postponed, canceled, live, and final games do not create alerts.
 
+## Watch links (iPhone)
+
+Scheduled and live games offer **Watch on …** in the game's Broadcast section and the
+scoreboard's long-press menu. `api/lib/watch.js` maps ESPN broadcast names to universal
+links: iOS opens the provider's app when it's installed, otherwise its website. ESPN
+networks open the ESPN app's page for the game; other providers open their sports or live
+TV page. A **Live TV service** picker (YouTube TV, Fubo, Sling TV) in the Broadcast section
+puts that service first for games on national TV. Update the table when rights change; the
+apps don't need a release.
+
 ## Symphony (GitHub Issues + pi)
 
 Autonomous issue runner inspired by [openai/symphony](https://github.com/openai/symphony): open issues become isolated `pi` runs, one workspace per issue, PR on success.

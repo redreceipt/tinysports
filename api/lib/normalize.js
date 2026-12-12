@@ -1,4 +1,5 @@
 import { liveExcitement, matchupQuality } from "./excitement.js";
+import { watchLinks } from "./watch.js";
 
 const STATUS_MAP = {
   pre: "scheduled",
@@ -162,17 +163,23 @@ function cleanText(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function broadcastNames(competition) {
-  const geo = (competition?.geoBroadcasts ?? []).filter((entry) => {
-    const medium = entry?.type?.shortName?.toLowerCase();
+const broadcastMedium = (entry) => entry?.type?.shortName?.toLowerCase();
+const nationalBroadcast = (entry) => String(entry?.market?.type ?? entry?.market ?? "").toLowerCase() === "national";
+
+function usBroadcasts(competition) {
+  return (competition?.geoBroadcasts ?? []).filter((entry) => {
+    const medium = broadcastMedium(entry);
     return (medium === "tv" || medium === "streaming") && (!entry.region || entry.region.toLowerCase() === "us");
   });
+}
+
+function broadcastNames(competition) {
+  const geo = usBroadcasts(competition);
   const listed = competition?.broadcasts ?? [];
-  const national = (entry) => String(entry?.market?.type ?? entry?.market ?? "").toLowerCase() === "national";
   const media = (items) => items.map((entry) => entry?.media?.shortName);
   const names = (items) => items.flatMap((entry) => entry?.names ?? []);
   const candidates = [
-    ...media(geo.filter(national)), ...names(listed.filter(national)),
+    ...media(geo.filter(nationalBroadcast)), ...names(listed.filter(nationalBroadcast)),
     ...media(geo), ...names(listed)
   ];
   if (!candidates.some(cleanText)) candidates.push(competition?.broadcast);
@@ -239,6 +246,10 @@ function normalizeDetails(event, competition, league, status, market) {
     location: [venue?.address?.city, venue?.address?.state].filter(Boolean).join(", ") || null,
     broadcast: broadcasts.join(", ") || null,
     primaryBroadcast: broadcasts[0] ?? null,
+    watchLinks: watchLinks(broadcasts, league, event?.id),
+    // Live TV services (YouTube TV, …) carry national TV channels, not streaming exclusives.
+    nationalTV: usBroadcasts(competition).some((entry) => broadcastMedium(entry) === "tv" && nationalBroadcast(entry))
+      || null,
     neutralSite: competition?.neutralSite === true ? true : null,
     scheduledRounds: league === "ufc" && Number.isInteger(rounds) && rounds > 0 ? rounds : null,
     ...(football && live ? footballFieldPosition(situation) : {}),

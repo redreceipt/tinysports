@@ -234,6 +234,7 @@ private struct PhoneScoreboard: View {
         }
         .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
         .contextMenu {
+            WatchLinks(game: game)
             pinAction(game, league: league)
             followingAction(game.awayTeam, league: league)
             followingAction(game.homeTeam, league: league)
