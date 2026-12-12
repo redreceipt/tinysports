@@ -82,6 +82,30 @@ struct GameTeamStat: Codable, Hashable {
     let home: String
 }
 
+/// A universal link: iOS opens the provider's app when it's installed, otherwise its website.
+struct WatchLink: Codable, Hashable {
+    let name: String
+    // A string so one malformed link can't fail decoding the whole scoreboard.
+    let url: String
+}
+
+/// Live TV services carry national TV channels; their links open the service's app.
+enum LiveTVService: String, CaseIterable, Identifiable {
+    case youTubeTV, fubo, sling
+
+    static let storageKey = "tinysports.liveTVService"
+
+    var id: String { rawValue }
+
+    var link: WatchLink {
+        switch self {
+        case .youTubeTV: return WatchLink(name: "YouTube TV", url: "https://tv.youtube.com/")
+        case .fubo: return WatchLink(name: "Fubo", url: "https://www.fubo.tv/")
+        case .sling: return WatchLink(name: "Sling TV", url: "https://watch.sling.com/")
+        }
+    }
+}
+
 struct GameDetails: Codable, Hashable {
     var note: String?
     var event: String?
@@ -107,6 +131,8 @@ struct GameDetails: Codable, Hashable {
     var scheduledRounds: Int?
     var neutralSite: Bool?
     var teamStats: [GameTeamStat]?
+    var watchLinks: [WatchLink]?
+    var nationalTV: Bool?
 }
 
 struct GameSummary: Codable, Hashable, Identifiable {
@@ -122,6 +148,13 @@ struct GameSummary: Codable, Hashable, Identifiable {
     var details: GameDetails?
     // Live games only; higher is more exciting. Older API responses omit it.
     var excitement: Double?
+
+    /// Ways to watch on iPhone: the live TV service first when a national TV channel carries the game.
+    func watchLinks(liveTV: LiveTVService?) -> [WatchLink] {
+        guard status != .final, let details else { return [] }
+        let service = details.nationalTV == true ? liveTV.map { [$0.link] } ?? [] : []
+        return service + (details.watchLinks ?? [])
+    }
 
     var broadcastOnCard: String? {
         guard status != .final else { return nil }

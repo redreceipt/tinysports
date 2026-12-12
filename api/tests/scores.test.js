@@ -666,6 +666,33 @@ test("broadcast context prioritizes US national TV, deduplicates, and falls back
   assert.equal(fightDetails.note, "Heavyweight");
 });
 
+test("watch links open each app once, and only national TV allows live TV services", () => {
+  const event = { ...eventWithState("pre"), id: "401" };
+  const comp = event.competitions[0];
+  const geo = (shortName, medium, market) =>
+    ({ type: { shortName: medium }, market: { type: market }, media: { shortName }, region: "us" });
+  const details = (league) => normalizeScoreboard({ events: [event] }, league).games[0].details;
+
+  comp.geoBroadcasts = [geo("ESPN+", "Streaming", "National"), geo("ABC", "TV", "National"),
+    geo("CBS", "TV", "National"), geo("Paramount+", "Streaming", "National"), geo("Local Sports", "TV", "Home")];
+  assert.deepEqual(details("cfb").watchLinks, [
+    { name: "ESPN", url: "https://www.espn.com/college-football/game/_/gameId/401" },
+    { name: "Paramount+", url: "https://www.paramountplus.com/live-tv" }
+  ]);
+  assert.equal(details("cfb").nationalTV, true);
+
+  comp.geoBroadcasts = [geo("Prime Video", "Streaming", "National"), geo("Fox", "TV", "Home")];
+  assert.deepEqual(details("nfl").watchLinks, [
+    { name: "Prime Video", url: "https://www.primevideo.com/storefront/sports" },
+    { name: "Fox One", url: "https://www.foxone.com/" }
+  ]);
+  assert.equal(details("nfl").nationalTV, null);
+
+  // ESPN has no game page for fights, and unknown networks get no link.
+  comp.geoBroadcasts = [geo("ESPN+", "Streaming", "National"), geo("Local Sports", "TV", "Home")];
+  assert.equal(details("ufc").watchLinks, null);
+});
+
 test("football spot uses the labeled field side, never the raw absolute yard line", () => {
   const event = eventWithState("in");
   const comp = event.competitions[0];
