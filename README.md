@@ -151,8 +151,10 @@ scoreboard's long-press menu. `api/lib/watch.js` maps ESPN broadcast names to un
 links: iOS opens the provider's app when it's installed, otherwise its website. ESPN
 networks open the ESPN app's page for the game; other providers open their sports or live
 TV page. A **Live TV service** picker (YouTube TV, Fubo, Sling TV) in the Broadcast section
-puts that service first for games on national TV. Update the table when rights change; the
-apps don't need a release.
+puts that service first for games on national TV. YouTube TV opens the game's cable channel
+live, or the network's page for local channels, whose stations vary by market. Channel codes
+come from YouTube TV's signed-in guide (`/watch/<code>` links); refresh them there if one stops
+working. Update the tables when rights change; the apps don't need a release.
 
 ## Symphony (GitHub Issues + pi)
 

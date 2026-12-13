@@ -133,6 +133,8 @@ struct GameDetails: Codable, Hashable {
     var teamStats: [GameTeamStat]?
     var watchLinks: [WatchLink]?
     var nationalTV: Bool?
+    // Game-specific live TV links keyed by LiveTVService raw value, e.g. the YouTube TV channel.
+    var liveTVLinks: [String: String]?
 }
 
 struct GameSummary: Codable, Hashable, Identifiable {
@@ -152,7 +154,9 @@ struct GameSummary: Codable, Hashable, Identifiable {
     /// Ways to watch on iPhone: the live TV service first when a national TV channel carries the game.
     func watchLinks(liveTV: LiveTVService?) -> [WatchLink] {
         guard status != .final, let details else { return [] }
-        let service = details.nationalTV == true ? liveTV.map { [$0.link] } ?? [] : []
+        let service = details.nationalTV == true ? liveTV.map { service in
+            [WatchLink(name: service.link.name, url: details.liveTVLinks?[service.rawValue] ?? service.link.url)]
+        } ?? [] : []
         return service + (details.watchLinks ?? [])
     }
 

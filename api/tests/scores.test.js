@@ -680,6 +680,11 @@ test("watch links open each app once, and only national TV allows live TV servic
     { name: "Paramount+", url: "https://www.paramountplus.com/live-tv" }
   ]);
   assert.equal(details("cfb").nationalTV, true);
+  // Local channels vary by market, so YouTube TV opens the network page.
+  assert.deepEqual(details("cfb").liveTVLinks, { youTubeTV: "https://tv.youtube.com/browse/UCR_vKwOOcqnoe7hmGmWydNw" });
+
+  comp.geoBroadcasts = [geo("ESPN+", "Streaming", "National"), geo("ESPN2", "TV", "National")];
+  assert.deepEqual(details("cbb").liveTVLinks, { youTubeTV: "https://tv.youtube.com/watch/-4oogRppJZU?vp=0gEEEgIwAQ%3D%3D" });
 
   comp.geoBroadcasts = [geo("Prime Video", "Streaming", "National"), geo("Fox", "TV", "Home")];
   assert.deepEqual(details("nfl").watchLinks, [
@@ -691,6 +696,7 @@ test("watch links open each app once, and only national TV allows live TV servic
   // ESPN has no game page for fights, and unknown networks get no link.
   comp.geoBroadcasts = [geo("ESPN+", "Streaming", "National"), geo("Local Sports", "TV", "Home")];
   assert.equal(details("ufc").watchLinks, null);
+  assert.equal(details("ufc").liveTVLinks, null);
 });
 
 test("football spot uses the labeled field side, never the raw absolute yard line", () => {

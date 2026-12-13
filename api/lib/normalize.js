@@ -1,5 +1,5 @@
 import { liveExcitement, matchupQuality } from "./excitement.js";
-import { watchLinks } from "./watch.js";
+import { liveTVLinks, watchLinks } from "./watch.js";
 
 const STATUS_MAP = {
   pre: "scheduled",
@@ -247,6 +247,7 @@ function normalizeDetails(event, competition, league, status, market) {
     broadcast: broadcasts.join(", ") || null,
     primaryBroadcast: broadcasts[0] ?? null,
     watchLinks: watchLinks(broadcasts, league, event?.id),
+    liveTVLinks: liveTVLinks(broadcasts),
     // Live TV services (YouTube TV, …) carry national TV channels, not streaming exclusives.
     nationalTV: usBroadcasts(competition).some((entry) => broadcastMedium(entry) === "tv" && nationalBroadcast(entry))
       || null,

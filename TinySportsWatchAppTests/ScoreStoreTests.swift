@@ -443,6 +443,7 @@ final class ScoreStoreTests: XCTestCase {
           "awayTeam": { "id": "BAMA", "name": "Alabama", "abbreviation": "BAMA", "score": 3 },
           "details": {
             "nationalTV": true,
+            "liveTVLinks": { "youTubeTV": "https://tv.youtube.com/watch/Ss3IZh2dQ2Y" },
             "watchLinks": [{ "name": "ESPN", "url": "https://www.espn.com/college-football/game/_/gameId/401" }]
           }
         }
@@ -451,6 +452,9 @@ final class ScoreStoreTests: XCTestCase {
 
         XCTAssertEqual(game.watchLinks(liveTV: .youTubeTV).map(\.name), ["YouTube TV", "ESPN"])
         XCTAssertEqual(game.watchLinks(liveTV: nil).map(\.name), ["ESPN"])
+        // The game's channel link replaces the service's home page; other services keep theirs.
+        XCTAssertEqual(game.watchLinks(liveTV: .youTubeTV).first?.url, "https://tv.youtube.com/watch/Ss3IZh2dQ2Y")
+        XCTAssertEqual(game.watchLinks(liveTV: .fubo).first?.url, "https://www.fubo.tv/")
 
         game.details?.nationalTV = nil
         XCTAssertEqual(game.watchLinks(liveTV: .youTubeTV).map(\.name), ["ESPN"])
