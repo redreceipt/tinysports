@@ -169,12 +169,9 @@ struct GameSummary: Codable, Hashable, Identifiable {
     func cardContext(for league: League) -> String? {
         guard let details else { return nil }
         switch league {
-        case .nfl, .cfb:
-            // Down and field position live on the detail screen.
+        case .nfl, .cfb, .nba, .cbb:
+            // Live situation and plays live on the detail screen.
             return status == .live ? nil : details.note ?? details.series
-        case .nba, .cbb:
-            if status == .live, let play = details.lastPlay { return play }
-            return details.note ?? details.series
         case .mlb:
             return baseballCardContext(details)
         case .ufc:

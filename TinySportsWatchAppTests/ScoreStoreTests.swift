@@ -360,12 +360,14 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
-    func testLiveFootballCardOmitsSituation() {
+    func testLiveFootballAndBasketballCardsOmitPlayByPlay() {
         var game = makeGame(status: .live)
         game.details = GameDetails(
-            situation: "KC ball · 3rd & 2 at BAL 17", downAndDistance: "3rd & 2", ballSpot: "BAL 17"
+            situation: "KC ball · 3rd & 2 at BAL 17", lastPlay: "Pass incomplete",
+            downAndDistance: "3rd & 2", ballSpot: "BAL 17"
         )
         XCTAssertNil(game.cardContext(for: .nfl))
+        XCTAssertNil(game.cardContext(for: .nba))
     }
 
     func testScoreboardResponseDecodesISO8601Dates() throws {
