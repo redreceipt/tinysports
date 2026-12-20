@@ -55,21 +55,8 @@ struct GameDetailView: View {
                 header
             }
 
-            if game.status == .live, hasLiveContext {
-                Section("Live game") {
-                    infoRow("Possession", details.possession)
-                    infoRow("Down & distance", details.downAndDistance)
-                    infoRow("Ball spot", details.ballSpot)
-                    if details.redZone == true {
-                        Label("Red zone", systemImage: "flag.fill")
-                            .font(.footnote.weight(.semibold))
-                    }
-                    if details.downAndDistance == nil, details.ballSpot == nil {
-                        infoRow(league == .mlb ? "Count & runners" : "Situation", details.situation)
-                    }
-                    infoRow("Latest play", details.lastPlay)
-                    infoRow("Drive", details.drive)
-                }
+            if game.status == .live, details.situation != nil || details.lastPlay != nil || details.drive != nil {
+                Section("Live game") { liveSummary }
             }
 
             if game.status != .final, let broadcast = details.broadcast {
@@ -147,9 +134,26 @@ struct GameDetailView: View {
         return game.startTime.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute())
     }
 
-    private var hasLiveContext: Bool {
-        [details.situation, details.lastPlay, details.downAndDistance, details.ballSpot, details.drive]
-            .contains { $0 != nil }
+    /// One row: situation (e.g. "BUF ball · 1st & 10 at CHI 32"), latest play, then drive.
+    private var liveSummary: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let situation = details.situation {
+                let redZone = details.redZone == true
+                Text(situation)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(redZone ? BrandPalette.live : .primary)
+                    .accessibilityLabel(redZone ? "\(situation), red zone" : situation)
+            }
+            if let play = details.lastPlay {
+                Text(play)
+                    .font(.footnote)
+            }
+            if let drive = details.drive {
+                Text(drive)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder

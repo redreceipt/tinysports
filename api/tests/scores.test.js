@@ -326,7 +326,7 @@ test("normalizeScoreboard reports possession and drive for live football", () =>
   }, "cfb").games[0].details;
 
   const details = game({
-    text: "Pass incomplete",
+    text: " Pass incomplete",
     team: { id: "66" },
     drive: { description: "6 plays, 45 yards, 2:31" }
   });

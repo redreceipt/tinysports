@@ -230,6 +230,7 @@ function normalizeDetails(event, competition, league, status, market) {
   const live = status === "live";
   const situation = live ? competition?.situation : null;
   const lastPlay = situation?.lastPlay;
+  const playText = cleanText(lastPlay?.text);
   const football = league === "nfl" || league === "cfb";
   const possession = football ? teamAbbreviation(competition, situation?.possession) : null;
   // Football tags plays with the offense, not who acted (a defensive timeout reads as the offense's).
@@ -259,7 +260,7 @@ function normalizeDetails(event, competition, league, status, market) {
       ? [odds.details, odds.overUnder != null ? `O/U ${odds.overUnder}` : null].filter(Boolean).join(" · ") || null
       : null,
     situation: situationText(situation, league, possession),
-    lastPlay: lastPlay?.text ? [lastPlayTeam, lastPlay.text].filter(Boolean).join(" · ") : null,
+    lastPlay: playText ? [lastPlayTeam, playText].filter(Boolean).join(" · ") : null,
     // Football only: ESPN reports possession and drives for football.
     possession,
     redZone: possession ? situation?.isRedZone === true : null,
