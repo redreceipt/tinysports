@@ -182,11 +182,9 @@ struct GameSummary: Codable, Hashable, Identifiable {
     }
 
     private func footballCardContext(_ details: GameDetails) -> String? {
+        // Ball spot stays on the detail screen; it clutters the card.
         guard status == .live else { return details.note ?? details.series }
-        if let spot = details.ballSpot {
-            return "\(details.downAndDistance ?? "Ball") at \(spot)"
-        }
-        return details.downAndDistance ?? details.situation
+        return details.downAndDistance
     }
 
     private func baseballCardContext(_ details: GameDetails) -> String? {
