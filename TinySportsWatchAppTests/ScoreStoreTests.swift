@@ -360,6 +360,14 @@ final class ScoreStoreTests: XCTestCase {
         )
     }
 
+    func testLiveFootballCardOmitsBallSpot() {
+        var game = makeGame(status: .live)
+        game.details = GameDetails(
+            situation: "KC ball · 3rd & 2 at BAL 17", downAndDistance: "3rd & 2", ballSpot: "BAL 17"
+        )
+        XCTAssertEqual(game.cardContext(for: .nfl), "3rd & 2")
+    }
+
     func testScoreboardResponseDecodesISO8601Dates() throws {
         let json = """
         {
