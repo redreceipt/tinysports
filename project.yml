@@ -32,6 +32,7 @@ targets:
       - path: TinySportsWatchApp/Support/BrandPalette.swift
       - path: TinySportsWatchApp/Support/MockData.swift
       - path: TinySportsWatchApp/Stores/ScoresStore.swift
+      - path: TinySportsWatchApp/Stores/CloudSettingsSync.swift
       - path: TinySportsWatchApp/Support/RefreshPolicy.swift
       - path: TinySportsWatchApp/Stores/FavoritesStore.swift
       - path: TinySportsWatchApp/Stores/GameNotificationStore.swift
@@ -48,6 +49,7 @@ targets:
         PRODUCT_NAME: TinySports
         GENERATE_INFOPLIST_FILE: false
         INFOPLIST_FILE: TinySportsiOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/CloudSettings.entitlements
         SKIP_INSTALL: NO
         TARGETED_DEVICE_FAMILY: "1,2"
       configs:
@@ -129,6 +131,7 @@ targets:
         PRODUCT_NAME: TinySports Watch
         GENERATE_INFOPLIST_FILE: false
         INFOPLIST_FILE: TinySportsWatchApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/CloudSettings.entitlements
         SKIP_INSTALL: YES
       configs:
         Debug:
